@@ -31,11 +31,17 @@ jobs:
           flutter-version: '3.47.6'
           cache: true
 
-      - name: Install Android SDK platform 37
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-37'
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+
+      - name: Verify Android toolchain
         run: |
-          # Disable pipefail only for license acceptance: yes exits with SIGPIPE.
-          (set +o pipefail; yes | sdkmanager --licenses)
-          sdkmanager "platforms;android-37"
+          sdkmanager --version
+          flutter doctor -v
 
       - name: Install Flutter dependencies
         run: flutter pub get
