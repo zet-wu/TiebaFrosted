@@ -41,8 +41,7 @@ jobs:
       - name: Install Android SDK platform 37
         shell: bash
         run: |
-          sdkmanager --list --channel=3 --include_obsolete
-          sdkmanager --channel=3 "platforms;android-37"
+          sdkmanager "platforms;android-37.0"
 
       - name: Verify Android toolchain
         run: |
