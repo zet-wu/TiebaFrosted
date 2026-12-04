@@ -34,9 +34,15 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-37'
+          packages: 'platform-tools'
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
+
+      - name: Install Android SDK platform 37
+        shell: bash
+        run: |
+          sdkmanager --list --channel=3 --include_obsolete
+          sdkmanager --channel=3 "platforms;android-37"
 
       - name: Verify Android toolchain
         run: |
