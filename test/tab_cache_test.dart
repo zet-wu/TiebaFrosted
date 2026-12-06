@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tieba_frosted/app.dart';
@@ -36,7 +37,12 @@ void main() {
     test('round-trips all 4 main tabs snapshots to disk', () async {
       final cache1 = TabSnapshotCache(cacheDirProvider: () async => tempDir);
       await cache1.saveFollowedForums('1001', const [
-        FollowedForum(forumId: 1, forumName: 'flutter', levelId: 12, isSign: true),
+        FollowedForum(
+          forumId: 1,
+          forumName: 'flutter',
+          levelId: 12,
+          isSign: true,
+        ),
       ]);
       await cache1.saveFeedRec('1001', const [
         TiebaThread(id: 99, threadId: 99, title: '缓存帖子', forumName: 'flutter'),
@@ -146,7 +152,12 @@ void main() {
         );
         await TabSnapshotCache.instance.saveMeProfile(
           '1001',
-          const TiebaUser(id: 1001, name: 'alice', nameShow: '爱丽丝', fansNum: 99),
+          const TiebaUser(
+            id: 1001,
+            name: 'alice',
+            nameShow: '爱丽丝',
+            fansNum: 99,
+          ),
         );
 
         final requestedPaths = <String>[];
@@ -173,6 +184,12 @@ void main() {
           db: db,
           mediaSaver: MediaSaver(api.rawDio),
         );
+
+        // 用例断言的是手机形态：底栏有文字、双击「首页/动态/消息」回顶刷新。
+        // 测试画布默认 800×600，短边正好 600，会按平板渲染成只有图标的侧栏。
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
 
         await tester.pumpWidget(
           TiebaFrostedApp(

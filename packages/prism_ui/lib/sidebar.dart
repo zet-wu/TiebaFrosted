@@ -15,8 +15,11 @@ import 'package:prism_ui/theme_data.dart';
 import 'package:prism_ui/tooltip.dart';
 import 'package:prism_ui/typography.dart';
 
-const _compactWidth = 48.0;
-const _expandedWidth = 220.0;
+/// The sidebar's width with its labels hidden.
+const double railCompactWidth = 48.0;
+
+/// The sidebar's width with its labels showing.
+const double railExpandedWidth = 220.0;
 const _itemSize = 40.0;
 const _itemGap = 4.0;
 const _toggleGap = 8.0;
@@ -277,13 +280,13 @@ class _SidebarPane extends StatelessWidget {
     final colors = _SidebarColors(context.colorScheme);
     final fontSize = AppTextStyle.subheadline.size;
     final labelOpacity = ((progress - 0.4) / 0.6).clamp(0.0, 1.0);
-    final compactWidth = math.max(_compactWidth, windowControls.width);
+    final compactWidth = math.max(railCompactWidth, windowControls.width);
     final sideInset = math.min(_maxSideInset, (compactWidth - _itemSize) / 2);
     final itemWidth = compactWidth - sideInset * 2;
     final iconInset = (itemWidth - _iconSize) / 2;
     final itemHeight =
         _itemSize + MediaQuery.textScalerOf(context).scale(fontSize) - fontSize;
-    final rowWidth = _expandedWidth - sideInset * 2;
+    final rowWidth = railExpandedWidth - sideInset * 2;
     final labelStyle = AppTextStyle.subheadline
         .of(context)
         .copyWith(color: colors.label);
@@ -295,7 +298,7 @@ class _SidebarPane extends StatelessWidget {
         ? ''
         : label;
     return SizedBox(
-      width: lerpDouble(compactWidth, _expandedWidth, progress),
+      width: lerpDouble(compactWidth, railExpandedWidth, progress),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -420,6 +423,49 @@ class _SidebarButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Which sidebar row a point in the pane's own box lands on, or -1 outside.
+///
+/// A host adds a double-tap or a long-press on top of the sidebar's own tap
+/// handling through this, rather than copying the row metrics. The pane keeps
+/// the [safeArea] its host sits in, then the window's [windowControls], the
+/// toggle row and its gap, and the rows one stride apart below them.
+int railIndexAt(
+  Offset local, {
+  required int count,
+  required double paneWidth,
+  TextScaler textScaler = TextScaler.noScaling,
+  Size windowControls = Size.zero,
+  EdgeInsets safeArea = EdgeInsets.zero,
+}) {
+  if (count <= 0 || paneWidth <= 0) {
+    return -1;
+  }
+  final fontSize = AppTextStyle.subheadline.size;
+  final itemHeight = _itemSize + textScaler.scale(fontSize) - fontSize;
+  final compactWidth = math.max(railCompactWidth, windowControls.width);
+  final sideInset = math.min(_maxSideInset, (compactWidth - _itemSize) / 2);
+  final left = safeArea.left + sideInset;
+  final right = paneWidth - safeArea.right - sideInset;
+  if (local.dx < left || local.dx > right) {
+    return -1;
+  }
+  final listTop =
+      safeArea.top +
+      windowControls.height +
+      _verticalInset +
+      (itemHeight + _itemGap) +
+      _toggleGap;
+  final y = local.dy - listTop;
+  if (y < 0) {
+    return -1;
+  }
+  final index = (y / (itemHeight + _itemGap)).floor();
+  if (index < 0 || index >= count) {
+    return -1;
+  }
+  return index;
 }
 
 bool _fitsOneLine(

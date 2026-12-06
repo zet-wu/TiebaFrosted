@@ -86,6 +86,31 @@ class _WarningProbe extends StatelessWidget {
   }
 }
 
+class _DmWarningProbe extends StatelessWidget {
+  const _DmWarningProbe({required this.onResult});
+
+  final void Function(WriteWarningChoice choice) onResult;
+
+  @override
+  Widget build(BuildContext context) {
+    return FrostedPage(
+      title: '私信探针',
+      body: Center(
+        child: TextButton(
+          onPressed: () async {
+            final choice = await showPrivateMessageWarning(
+              context,
+              peerUid: 42,
+            );
+            onResult(choice);
+          },
+          child: const Text('发私信'),
+        ),
+      ),
+    );
+  }
+}
+
 void main() {
   group('官方客户端 deep link', () {
     test('带楼层 pid 时走楼中楼锚点，不带时走主贴回帖框', () {
@@ -180,6 +205,72 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('建议使用官方途径回贴'), findsNothing);
+      expect(picked, WriteWarningChoice.stay);
+    });
+  });
+
+  group('发私信风险提示', () {
+    test('默认开启并可落盘', () async {
+      final settings = await _settings();
+      expect(settings.privateMessageWarning, isTrue);
+
+      await settings.setPrivateMessageWarning(false);
+      expect(settings.privateMessageWarning, isFalse);
+      expect(
+        (await SharedPreferences.getInstance()).getBool(
+          'private_message_warning',
+        ),
+        isFalse,
+      );
+
+      final reloaded = FrostedSettings(await SharedPreferences.getInstance());
+      expect(reloaded.privateMessageWarning, isFalse);
+    });
+
+    testWidgets('开启时先弹提示，「继续发私信」才放行，「取消」放弃发送', (tester) async {
+      tester.view.physicalSize = _size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final settings = await _settings();
+      WriteWarningChoice? picked;
+      await tester.pumpWidget(
+        _host(settings, _DmWarningProbe(onResult: (c) => picked = c)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('发私信'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('建议使用官方途径发私信'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(picked, WriteWarningChoice.cancel);
+
+      await tester.tap(find.text('发私信'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('继续发私信'));
+      await tester.pumpAndSettle();
+      expect(picked, WriteWarningChoice.stay);
+    });
+
+    testWidgets('关掉开关后不再弹窗直接放行', (tester) async {
+      tester.view.physicalSize = _size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final settings = await _settings();
+      await settings.setPrivateMessageWarning(false);
+      WriteWarningChoice? picked;
+      await tester.pumpWidget(
+        _host(settings, _DmWarningProbe(onResult: (c) => picked = c)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('发私信'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('建议使用官方途径发私信'), findsNothing);
       expect(picked, WriteWarningChoice.stay);
     });
   });

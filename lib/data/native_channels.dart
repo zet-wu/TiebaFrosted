@@ -9,6 +9,7 @@ abstract final class NativeChannels {
   static const _browser = MethodChannel('frosted/browser');
   static const _share = MethodChannel('frosted/share');
   static const _official = MethodChannel('frosted/official');
+  static const _scheduler = MethodChannel('frosted/scheduler');
   static const _deepLink = EventChannel('frosted/deeplink');
 
   static Future<Map<String, String>> readCookies() async {
@@ -174,6 +175,42 @@ abstract final class NativeChannels {
   static Future<bool> openOfficialTieba(String uri) async {
     try {
       return await _official.invokeMethod<bool>('open', {'uri': uri}) ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// 同步 Android 原生每日定时签到闹钟计划（重启设备后自动恢复）。
+  static Future<bool> syncAutoSignSchedule({
+    required bool enabled,
+    required int hour,
+    required int minute,
+  }) async {
+    try {
+      return await _scheduler.invokeMethod<bool>('syncAutoSign', {
+            'enabled': enabled,
+            'hour': hour,
+            'minute': minute,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// 同步 Android 原生后台周期通知检查（`intervalMinutes <= 0` 时取消）。
+  static Future<bool> syncNoticeCheckSchedule({
+    required int intervalMinutes,
+  }) async {
+    try {
+      return await _scheduler.invokeMethod<bool>('syncNoticeCheck', {
+            'intervalMinutes': intervalMinutes,
+          }) ??
+          false;
     } on MissingPluginException {
       return false;
     } on PlatformException {

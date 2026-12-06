@@ -24,6 +24,11 @@ void main() {
     WidgetTester tester, {
     Map<String, Object> initialPrefs = const {},
   }) async {
+    // 这些用例断言的是手机形态（底栏带文字、点文字切页）。测试画布默认
+    // 800×600，短边正好 600，会按平板渲染成只有图标的侧栏，所以钉死手机尺寸。
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues(initialPrefs);
     final prefs = await SharedPreferences.getInstance();
     final settings = FrostedSettings(prefs);
@@ -35,14 +40,8 @@ void main() {
     final api = TiebaApi(
       device: TiebaDevice.ephemeral(),
       dio: dio,
-      credentialProvider: () => (
-        bduss: '',
-        stoken: '',
-        tbs: '',
-        uid: '',
-        zid: '',
-        webCookie: '',
-      ),
+      credentialProvider: () =>
+          (bduss: '', stoken: '', tbs: '', uid: '', zid: '', webCookie: ''),
     );
     final repo = TiebaRepo(
       api: api,
@@ -128,15 +127,18 @@ void main() {
     expect(settings.predictiveBack, isTrue);
   });
 
-  testWidgets('使用习惯里的「自动隐藏顶栏底栏」开关会落盘', (tester) async {
+  testWidgets('使用习惯里的「自动隐藏顶栏」与「顶栏不隐藏」都会落盘', (tester) async {
     final settings = await bootApp(tester);
     expect(settings.autoHideBars, isTrue);
+    expect(settings.keepTopBar, isFalse);
+    // 两个开关都放开才允许顶栏随滚动收起。
+    expect(settings.topBarHidesOnScroll, isTrue);
 
     final navContext = tester.element(find.text('首页'));
     openSettingsHabit(navContext);
     await tester.pumpAndSettle();
 
-    final row = find.text('滚动时自动隐藏顶栏与底栏');
+    final row = find.text('滚动时自动隐藏顶栏');
     await tester.ensureVisible(row);
     await tester.pumpAndSettle();
     await tester.tap(row);
@@ -147,10 +149,27 @@ void main() {
       (await SharedPreferences.getInstance()).getBool('auto_hide_bars'),
       isFalse,
     );
+    expect(settings.topBarHidesOnScroll, isFalse);
 
     await tester.tap(row);
     await tester.pumpAndSettle();
     expect(settings.autoHideBars, isTrue);
+    expect(settings.topBarHidesOnScroll, isTrue);
+
+    // 「顶栏不隐藏」优先：打开后即便上面那个开关还开着，顶栏也不收。
+    final keepRow = find.text('顶栏不隐藏');
+    await tester.ensureVisible(keepRow);
+    await tester.pumpAndSettle();
+    await tester.tap(keepRow);
+    await tester.pumpAndSettle();
+
+    expect(settings.keepTopBar, isTrue);
+    expect(
+      (await SharedPreferences.getInstance()).getBool('keep_top_bar'),
+      isTrue,
+    );
+    expect(settings.autoHideBars, isTrue, reason: '它没有被连带改掉');
+    expect(settings.topBarHidesOnScroll, isFalse, reason: '顶栏被钉住了');
   });
 
   testWidgets('SettingsThemePage controls all update theme and liquid glass', (
@@ -225,10 +244,7 @@ void main() {
     await tester.tap(find.text('超高'));
     await tester.pumpAndSettle();
     expect(settings.liquidGlass, LiquidGlassLevel.ultra);
-    expect(
-      LiquidGlassScope.of(tester.element(find.text('外观与液态玻璃'))),
-      isTrue,
-    );
+    expect(LiquidGlassScope.of(tester.element(find.text('外观与液态玻璃'))), isTrue);
     expect(
       LiquidGlassScope.qualityOf(tester.element(find.text('外观与液态玻璃'))),
       LiquidGlassQuality.ultra,
@@ -239,10 +255,7 @@ void main() {
     await tester.tap(find.text('关闭'));
     await tester.pumpAndSettle();
     expect(settings.liquidGlass, LiquidGlassLevel.off);
-    expect(
-      LiquidGlassScope.of(tester.element(find.text('外观与液态玻璃'))),
-      isFalse,
-    );
+    expect(LiquidGlassScope.of(tester.element(find.text('外观与液态玻璃'))), isFalse);
 
     // 5. 顶栏毛玻璃模糊：整行点击与直接点 Switch 均生效且不重复触发
     final beforeBlur = settings.blurEffects;

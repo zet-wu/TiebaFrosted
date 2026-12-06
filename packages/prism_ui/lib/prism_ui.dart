@@ -1,4 +1,7 @@
 export 'activate_box.dart';
+export 'adaptive.dart';
+export 'adaptive_shell.dart';
+export 'detail_pane.dart';
 export 'animated_entries.dart';
 export 'app.dart';
 export 'animated_visibility.dart';
@@ -86,6 +89,7 @@ export 'text_selection_menu.dart';
 export 'text_style.dart';
 export 'theme.dart';
 export 'tooltip.dart';
+export 'two_pane.dart';
 export 'theme_cross_fade.dart';
 export 'typography.dart';
 export 'view_scope.dart';

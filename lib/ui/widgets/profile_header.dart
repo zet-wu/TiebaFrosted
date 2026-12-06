@@ -312,30 +312,39 @@ class _ProfileHeaderView extends StatelessWidget {
                   alignment: Alignment.topCenter,
                   minHeight: topInset + cover,
                   maxHeight: topInset + cover,
-                  child: coverUrl.isNotEmpty
-                      ? RemoteImage(
-                          url: coverUrl,
-                          width: MediaQuery.sizeOf(context).width,
-                          height: topInset + cover,
-                          fit: BoxFit.cover,
-                          placeholderColor: scheme.primaryContainer,
-                        )
-                      : DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                scheme.primary.withValues(alpha: 0.78),
-                                scheme.primaryContainer,
-                              ],
-                            ),
-                          ),
-                          child: SizedBox(
-                            width: MediaQuery.sizeOf(context).width,
-                            height: topInset + cover,
-                          ),
-                        ),
+                  // 取折叠头自身拿到的宽度，不再用整屏宽：平板把内容收成限宽列、
+                  // 或以后进双栏右栏时，整屏宽会让封面图横向溢出。
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final coverWidth = constraints.maxWidth.isFinite
+                          ? constraints.maxWidth
+                          : MediaQuery.sizeOf(context).width;
+                      return coverUrl.isNotEmpty
+                          ? RemoteImage(
+                              url: coverUrl,
+                              width: coverWidth,
+                              height: topInset + cover,
+                              fit: BoxFit.cover,
+                              placeholderColor: scheme.primaryContainer,
+                            )
+                          : DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    scheme.primary.withValues(alpha: 0.78),
+                                    scheme.primaryContainer,
+                                  ],
+                                ),
+                              ),
+                              child: SizedBox(
+                                width: coverWidth,
+                                height: topInset + cover,
+                              ),
+                            );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -426,10 +435,12 @@ class _ProfileHeaderView extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.title2.of(context).copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurface,
-                    ),
+                    style: AppTextStyle.title2
+                        .of(context)
+                        .copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurface,
+                        ),
                   ),
                 ),
               ),

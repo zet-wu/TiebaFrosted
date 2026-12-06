@@ -38,6 +38,7 @@ class _UserPostPageState extends State<UserPostPage> {
   List<UserPostItem> _items = [];
   int _page = 1;
   bool _hasMore = true;
+  bool _hidePost = false;
   bool _loading = true;
   bool _loadingMore = false;
   String? _error;
@@ -85,16 +86,29 @@ class _UserPostPageState extends State<UserPostPage> {
     }
     try {
       final nextPage = refresh ? 1 : _page + 1;
-      final list = await context.read<TiebaRepo>().getUserPosts(
+      final res = await context.read<TiebaRepo>().getUserPostsPage(
         uid: widget.uid,
         page: nextPage,
         isThread: _isThread,
       );
       if (!mounted) return;
       setState(() {
-        _items = refresh ? list : [..._items, ...list];
+        if (refresh) {
+          _items = res.items;
+          _hidePost = res.hidePost;
+          // 服务端按原始回复条数分页后再按主题帖聚合，单页聚合条数常少于 10，
+          // 只要本页非空且未隐藏就可以继续往后翻，与 TiebaLite 一致。
+          _hasMore = !res.hidePost && res.items.isNotEmpty;
+        } else {
+          final seen = {for (final e in _items) '${e.threadId}_${e.postId}'};
+          final added = [
+            for (final e in res.items)
+              if (seen.add('${e.threadId}_${e.postId}')) e,
+          ];
+          _items = [..._items, ...added];
+          _hasMore = !res.hidePost && added.isNotEmpty;
+        }
         _page = nextPage;
-        _hasMore = list.length >= 10;
         _loading = false;
         _loadingMore = false;
       });
@@ -120,6 +134,35 @@ class _UserPostPageState extends State<UserPostPage> {
     return title;
   }
 
+  Future<void> _openItem(UserPostItem item, {UserPostReply? reply}) {
+    final targetReply =
+        reply ?? (item.replies.length == 1 ? item.replies.first : null);
+    if (!_isThread &&
+        targetReply != null &&
+        targetReply.isSubPost &&
+        targetReply.postId > 0) {
+      return openSubPosts(
+        context,
+        threadId: item.threadId,
+        postId: 0,
+        subPostId: targetReply.postId,
+        forumId: item.forumId,
+        forumName: item.forumName,
+      );
+    }
+    final targetPostId = (targetReply?.postId ?? 0) > 0
+        ? targetReply!.postId
+        : item.postId;
+    return openThread(
+      context,
+      threadId: item.threadId,
+      forumId: item.forumId,
+      forumName: item.forumName,
+      postId: targetPostId > 0 ? targetPostId : null,
+      initialTitle: _displayTitle(item),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
@@ -138,6 +181,8 @@ class _UserPostPageState extends State<UserPostPage> {
                   setState(() {
                     _isThread = v;
                     _items = [];
+                    _hidePost = false;
+                    _hasMore = true;
                   });
                   unawaited(_load(refresh: true));
                 },
@@ -164,7 +209,12 @@ class _UserPostPageState extends State<UserPostPage> {
                           )
                         : _items.isEmpty
                             ? FrostedEmpty(
-                                title: _isThread ? '暂无主题帖' : '暂无回复',
+                                title: _hidePost
+                                    ? (_isThread ? '对方已隐藏主题帖' : '对方已隐藏回复')
+                                    : (_isThread ? '暂无主题帖' : '暂无回复'),
+                                message: _hidePost
+                                    ? '该用户开启了隐私设置，暂不支持查看'
+                                    : null,
                                 icon: FrostedGlyphs.comment,
                               )
                             : ListView.separated(
@@ -192,17 +242,17 @@ class _UserPostPageState extends State<UserPostPage> {
                                   }
                                   final item = _items[idx];
                                   final title = _displayTitle(item);
+                                  final groupedReplies = !_isThread &&
+                                      item.replies.length > 1;
+                                  final visibleReplies = groupedReplies
+                                      ? item.replies.take(5).toList()
+                                      : const <UserPostReply>[];
+                                  final extraReplyCount = groupedReplies
+                                      ? item.replies.length -
+                                          visibleReplies.length
+                                      : 0;
                                   return FrostedCard(
-                                    onPressed: () => openThread(
-                                      context,
-                                      threadId: item.threadId,
-                                      forumId: item.forumId,
-                                      forumName: item.forumName,
-                                      postId: item.postId > 0
-                                          ? item.postId
-                                          : null,
-                                      initialTitle: title,
-                                    ),
+                                    onPressed: () => _openItem(item),
                                     child: Column(
                                       // 卡片内容比卡片窄时 CardSurface 会把它居中，
                                       // 短标题的回复会歪到中间；拉满宽度靠左排。
@@ -221,7 +271,48 @@ class _UserPostPageState extends State<UserPostPage> {
                                                 fontWeight: FontWeight.w600,
                                               ),
                                         ),
-                                        if (item.abstractText.isNotEmpty &&
+                                        if (groupedReplies) ...[
+                                          const SizedBox(height: 6),
+                                          for (var i = 0;
+                                              i < visibleReplies.length;
+                                              i++) ...[
+                                            if (i > 0)
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  vertical: 4,
+                                                ),
+                                                child: ColoredBox(
+                                                  color: scheme.outlineVariant
+                                                      .withValues(alpha: 0.45),
+                                                  child: const SizedBox(
+                                                    height: 0.5,
+                                                    width: double.infinity,
+                                                  ),
+                                                ),
+                                              ),
+                                            _GroupedReplyRow(
+                                              reply: visibleReplies[i],
+                                              onTap: () => _openItem(
+                                                item,
+                                                reply: visibleReplies[i],
+                                              ),
+                                            ),
+                                          ],
+                                          if (extraReplyCount > 0) ...[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              '还有 $extraReplyCount 条回复',
+                                              style: AppTextStyle.caption1
+                                                  .of(context)
+                                                  .copyWith(
+                                                    color:
+                                                        scheme.onSurfaceVariant,
+                                                  ),
+                                            ),
+                                          ],
+                                        ] else if (item
+                                                .abstractText.isNotEmpty &&
                                             item.abstractText != title) ...[
                                           const SizedBox(height: 6),
                                           Text(
@@ -251,6 +342,10 @@ class _UserPostPageState extends State<UserPostPage> {
                                         const SizedBox(height: 8),
                                         Text(
                                           joinMeta([
+                                            if (!_isThread &&
+                                                item.replies.length == 1 &&
+                                                item.replies.first.isSubPost)
+                                              '楼中楼',
                                             if (item.forumName.isNotEmpty)
                                               '${item.forumName}吧',
                                             if (item.createTime > 0)
@@ -271,6 +366,52 @@ class _UserPostPageState extends State<UserPostPage> {
                               ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupedReplyRow extends StatelessWidget {
+  const _GroupedReplyRow({required this.reply, required this.onTap});
+
+  final UserPostReply reply;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final subMeta = joinMeta([
+      if (reply.isSubPost) '楼中楼',
+      if (reply.createTime > 0) formatTiebaTime(reply.createTime),
+    ]);
+    return FrostedTapSurface(
+      onPressed: onTap,
+      radius: AppCorner.sm,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (reply.text.isNotEmpty)
+              Text(
+                reply.text,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.subheadline
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
+              ),
+            if (subMeta.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                subMeta,
+                style: AppTextStyle.caption2
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
           ],
         ),
       ),

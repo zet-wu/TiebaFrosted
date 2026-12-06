@@ -203,8 +203,52 @@ void main() {
       final dockRect = tester.getRect(
         find.byKey(const ValueKey('dock-glass-preview-dock')),
       );
-      final spectrumRect = tester.getRect(find.text('LIQUID GLASS'));
+      final spectrumRect = tester.getRect(find.text("DON'T PANIC"));
       expect(spectrumRect.top, lessThan(dockRect.bottom));
+    });
+
+    testWidgets('双向循环滑动可让顶部首卡与末尾卡片完整经过底栏', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      SharedPreferences.setMockInitialValues({
+        'dock_glass_style': DockGlassPreset.crystal.index,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final settings = FrostedSettings(prefs);
+
+      await tester.pumpWidget(_host(settings, const DockGlassSettingsPage()));
+      await tester.pumpAndSettle();
+
+      final listFinder = find.byKey(const ValueKey('dock-glass-preview-list'));
+      final dockRect = tester.getRect(
+        find.byKey(const ValueKey('dock-glass-preview-dock')),
+      );
+
+      // 初始时首卡位于顶部，向下拉即可将首卡直接送入底栏背后
+      final initialFirstRect = tester.getRect(
+        find.text("Don't Panic · 不要惊慌").first,
+      );
+      expect(initialFirstRect.bottom, lessThan(dockRect.top));
+
+      await tester.drag(listFinder, const Offset(0, 320));
+      await tester.pumpAndSettle();
+      final pulledFirstRect = tester.getRect(
+        find.text("Don't Panic · 不要惊慌").first,
+      );
+      expect(pulledFirstRect.bottom, greaterThan(dockRect.top));
+      expect(pulledFirstRect.top, lessThan(dockRect.bottom));
+
+      // 持续向上滑可把尾卡完整推过底栏，并无缝衔接到下一轮首卡
+      for (var i = 0; i < 6; i++) {
+        await tester.drag(listFinder, const Offset(0, -320));
+        await tester.pumpAndSettle();
+      }
+      final farewellFinder = find.text('So Long, and Thanks for All the Fish');
+      expect(farewellFinder, findsWidgets);
+      final farewellRect = tester.getRect(farewellFinder.first);
+      expect(farewellRect.bottom, lessThan(dockRect.top));
     });
   });
 }

@@ -10,7 +10,7 @@ import '../widgets/glyphs.dart';
 import '../widgets/remote_image.dart';
 import '../widgets/segmented_capsule.dart';
 
-/// 底栏液态玻璃调节页：上方为可滚动高对比贴吧预览流 + 真实可拖拽底栏，下方为风格切换与双滑块控制区。
+/// 底栏液态玻璃调节页：上方为可滚动《银河系搭车客指南》选段与高对比色卡预览流 + 真实可拖拽底栏，下方为风格切换与双滑块控制区。
 ///
 /// 拖动滑块时先驱动局部状态实现 60fps 零闪烁预览，松手、点击预设或退出页面时统一落盘。
 class DockGlassSettingsPage extends StatefulWidget {
@@ -21,6 +21,20 @@ class DockGlassSettingsPage extends StatefulWidget {
 }
 
 class _DockGlassSettingsPageState extends State<DockGlassSettingsPage> {
+  static const Key _previewCenterKey = ValueKey('dock-glass-preview-center');
+  static const int _forwardLoops = 4;
+  static const int _backwardLoops = 3;
+  static const List<Widget> _previewCards = [
+    _TextContrastPreviewCard(),
+    _SecondaryArticlePreviewCard(),
+    _SpectrumPreviewCard(),
+    _ReadingSampleCard(),
+    _ColorRibbonPreviewCard(),
+    _ClosingTextPreviewCard(),
+    _DarkContrastPreviewCard(),
+    _FarewellPreviewCard(),
+  ];
+
   late DockGlassPreset _style;
   late double _frost;
   late double _refraction;
@@ -169,33 +183,82 @@ class _DockGlassSettingsPageState extends State<DockGlassSettingsPage> {
               child: Stack(
                 children: [
                   Positioned.fill(
-                    child: ListView(
-                      key: const ValueKey('dock-glass-preview-list'),
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        pageTopInset(context),
-                        16,
-                        NavigationDock.heightOf(context) + 40,
+                    child: ScrollConfiguration(
+                      behavior: ScrollConfiguration.of(
+                        context,
+                      ).copyWith(scrollbars: false),
+                      child: CustomScrollView(
+                        key: const ValueKey('dock-glass-preview-list'),
+                        center: _previewCenterKey,
+                        slivers: [
+                          SliverList(
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) {
+                                final cardIndex =
+                                    _previewCards.length -
+                                    1 -
+                                    (index % _previewCards.length);
+                                return Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    0,
+                                    16,
+                                    12,
+                                  ),
+                                  child: _previewCards[cardIndex],
+                                );
+                              },
+                              childCount:
+                                  _previewCards.length * _backwardLoops,
+                            ),
+                          ),
+                          SliverList(
+                            key: _previewCenterKey,
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) {
+                                final card =
+                                    _previewCards[index %
+                                        _previewCards.length];
+                                if (index == 0) {
+                                  return Padding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      16,
+                                      pageTopInset(context),
+                                      16,
+                                      12,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const _PreviewHint(),
+                                        const SizedBox(height: 10),
+                                        card,
+                                      ],
+                                    ),
+                                  );
+                                }
+                                return Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    0,
+                                    16,
+                                    12,
+                                  ),
+                                  child: card,
+                                );
+                              },
+                              childCount:
+                                  _previewCards.length * _forwardLoops,
+                            ),
+                          ),
+                          SliverToBoxAdapter(
+                            child: SizedBox(
+                              height: NavigationDock.heightOf(context) + 80,
+                            ),
+                          ),
+                        ],
                       ),
-                      children: const [
-                        _PreviewHint(),
-                        SizedBox(height: 10),
-                        _TextContrastPreviewCard(),
-                        SizedBox(height: 12),
-                        _SecondaryArticlePreviewCard(),
-                        SizedBox(height: 12),
-                        _ReadingSampleCard(),
-                        SizedBox(height: 12),
-                        _ClosingTextPreviewCard(),
-                        SizedBox(height: 12),
-                        _SpectrumPreviewCard(),
-                        SizedBox(height: 12),
-                        _ColorRibbonPreviewCard(),
-                        SizedBox(height: 12),
-                        _DarkContrastPreviewCard(),
-                        SizedBox(height: 12),
-                        _SecondaryArticlePreviewCard(),
-                      ],
                     ),
                   ),
                   Positioned(
@@ -272,11 +335,67 @@ class _PreviewHint extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(left: 4),
       child: Text(
-        '实时预览 · 可上下滚动卡片，并按住或拖动下方底栏体验折射与色散',
+        '实时预览 · 可上下循环滑动中英选段让底栏扫过任意卡片，并拖动底栏体验折射',
         style: AppTextStyle.footnote
             .of(context, emphasized: true)
             .copyWith(color: context.colorScheme.onSurfaceVariant),
       ),
+    );
+  }
+}
+
+class _BilingualExcerpt extends StatelessWidget {
+  const _BilingualExcerpt({
+    required this.zh,
+    required this.en,
+    this.zhFontSize = 14.5,
+    this.zhColor,
+  });
+
+  final String zh;
+  final String en;
+  final double zhFontSize;
+  final Color? zhColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          zh,
+          style: AppTextStyle.body
+              .of(context)
+              .copyWith(
+                fontSize: zhFontSize,
+                height: 1.48,
+                color: zhColor ?? scheme.onSurface,
+              ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.only(left: 8),
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(
+                color: scheme.primary.withValues(alpha: 0.35),
+                width: 2,
+              ),
+            ),
+          ),
+          child: Text(
+            en,
+            style: AppTextStyle.footnote
+                .of(context)
+                .copyWith(
+                  fontSize: 12.5,
+                  height: 1.42,
+                  color: scheme.onSurfaceVariant,
+                ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -293,31 +412,30 @@ class _TextContrastPreviewCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '如何在高通透液态玻璃与清晰贴吧浏览之间取得平衡？',
+            "Don't Panic · 不要惊慌",
             style: AppTextStyle.headline
                 .of(context)
                 .copyWith(color: scheme.onSurface, height: 1.35),
           ),
           const SizedBox(height: 8),
-          const Row(
+          const Wrap(
+            spacing: 6,
+            runSpacing: 6,
             children: [
-              _PreviewTag(label: '液态玻璃'),
-              SizedBox(width: 6),
-              _PreviewTag(label: '光学折射', color: Color(0xFF00897B)),
-              SizedBox(width: 6),
-              _PreviewTag(label: '贴吧热帖', color: Color(0xFFE65100)),
+              _PreviewTag(label: 'Prologue'),
+              _PreviewTag(label: 'Earth · 地球', color: Color(0xFF00897B)),
+              _PreviewTag(label: 'H2G2', color: Color(0xFFE65100)),
             ],
           ),
           const SizedBox(height: 10),
-          Text(
-            '将磨砂设为 0% 时，底栏如同纯透明水晶镜片，背后每一条贴子标题与配图都会清晰透出并在边缘产生强烈曲率弯折；若经常在纯文字吧内刷帖，可将磨砂轻拉到 15%–30% 获得更柔和的对比度。',
-            style: AppTextStyle.body
-                .of(context)
-                .copyWith(fontSize: 15, height: 1.5, color: scheme.onSurface),
+          const _BilingualExcerpt(
+            zh: '在银河系西旋臂荒凉偏远的尽头，有一颗名不见经传的小小黄色恒星，绕着它旋转的是一颗微不足道的蓝绿色行星。而《指南》封面上印着几个友善的大字：不要惊慌。',
+            en: "Far out in the uncharted backwaters of the western spiral arm of the Galaxy lies a small unregarded yellow sun — and in large, friendly letters on the cover: DON'T PANIC.",
+            zhFontSize: 15,
           ),
           const SizedBox(height: 10),
           Text(
-            '吧友热议 · 386 回复 · 2.1万 赞 · 刚刚',
+            "The Hitchhiker's Guide to the Galaxy · 序言 / Prologue",
             style: AppTextStyle.caption1
                 .of(context)
                 .copyWith(color: scheme.onSurfaceVariant),
@@ -365,21 +483,16 @@ class _SecondaryArticlePreviewCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '物理弹簧与边缘折射预览',
+            'A Towel · 星际搭车客的毛巾',
             style: AppTextStyle.headline
                 .of(context)
                 .copyWith(color: scheme.onSurface, height: 1.3),
           ),
           const SizedBox(height: 6),
-          Text(
-            '向上滑动即可把下方的彩虹渐变、6 色色带与深色对比卡依次移到底栏背后；左右滑动底栏或滑块时已禁用页面侧滑返回。',
-            style: AppTextStyle.body
-                .of(context)
-                .copyWith(
-                  fontSize: 14,
-                  height: 1.45,
-                  color: scheme.onSurfaceVariant,
-                ),
+          const _BilingualExcerpt(
+            zh: '《指南》说，毛巾大概是星际搭车客所能随身携带的最具实用价值之物。',
+            en: 'A towel, it says, is about the most massively useful thing an interstellar hitchhiker can have.',
+            zhFontSize: 14,
           ),
         ],
       ),
@@ -399,25 +512,19 @@ class _ReadingSampleCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '长列表滚动时，为什么边缘折射比纯半透明更有层次？',
+            'Mostly Harmless · 基本无害',
             style: AppTextStyle.headline
                 .of(context)
                 .copyWith(color: scheme.onSurface, height: 1.35),
           ),
           const SizedBox(height: 8),
-          Text(
-            '当彩色贴图和楼层文字滚入底栏下缘时，光线沿圆角胶囊边缘发生曲率弯折，让悬浮底栏自然从页面上方“浮”出来，而不是生硬地压在文字上。',
-            style: AppTextStyle.body
-                .of(context)
-                .copyWith(
-                  fontSize: 14.5,
-                  height: 1.48,
-                  color: scheme.onSurfaceVariant,
-                ),
+          const _BilingualExcerpt(
+            zh: '福特·派法特在地球滞留了十五年，把原本仅有“无害”的词条扩写成篇；经编辑删改后，最终只留下四个字：“基本无害”。',
+            en: 'After fifteen years on Earth, Ford Prefect\'s revised entry for the planet was cut down to just two words: "Mostly harmless."',
           ),
           const SizedBox(height: 8),
           Text(
-            'TiebaFrosted · 10 分钟前',
+            'Chapter 6 · 第 6 章 · Betelgeuse Seven',
             style: AppTextStyle.caption1
                 .of(context)
                 .copyWith(color: scheme.onSurfaceVariant),
@@ -440,17 +547,16 @@ class _ClosingTextPreviewCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '密集文字底栏穿透测试 · 0123456789',
+            'The Ultimate Answer · 42',
             style: AppTextStyle.headline
                 .of(context)
                 .copyWith(color: scheme.onSurface, height: 1.35),
           ),
           const SizedBox(height: 8),
-          Text(
-            '可以随时拖动下方「磨砂效果」与「玻璃折射」滑块，对比 0% 纯透明水晶质感与 20%–55% 轻雾质感在密集帖子列表上的阅读舒适度。',
-            style: AppTextStyle.body
-                .of(context)
-                .copyWith(fontSize: 15, height: 1.5, color: scheme.onSurface),
+          const _BilingualExcerpt(
+            zh: '“深思”整整运算了 750 万年，以无穷的庄严与平静给出了生命、宇宙以及一切的终极答案——42。',
+            en: '"Forty-two," said Deep Thought, with infinite majesty and calm, after seven and a half million years of calculation.',
+            zhFontSize: 15,
           ),
         ],
       ),
@@ -508,7 +614,7 @@ class _SpectrumPreviewCard extends StatelessWidget {
                         shape: AppShape.full,
                       ),
                       child: const Text(
-                        'LIQUID GLASS',
+                        "DON'T PANIC",
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 11,
@@ -519,7 +625,7 @@ class _SpectrumPreviewCard extends StatelessWidget {
                     ),
                     const Spacer(),
                     const Text(
-                      '01 · 02 · 03',
+                      '42 · ZZ9',
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 12,
@@ -529,10 +635,10 @@ class _SpectrumPreviewCard extends StatelessWidget {
                   ],
                 ),
                 const Text(
-                  '把这张彩色卡片滑到底栏背后，观察胶囊边缘的光线弯折与按压色散',
+                  'Heart of Gold · 黄金之心号启动无限非概率引擎，将星光折出意想不到的弧度',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 14.5,
+                    fontSize: 14,
                     height: 1.35,
                     fontWeight: FontWeight.w600,
                   ),
@@ -541,11 +647,11 @@ class _SpectrumPreviewCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          Text(
-            '清透液态玻璃支持独立调节磨砂程度与折射强度，按压拖动滑块时还会呈现悬浮水滴色散与局部图标放大。',
-            style: AppTextStyle.subheadline
-                .of(context)
-                .copyWith(color: scheme.onSurfaceVariant, height: 1.45),
+          _BilingualExcerpt(
+            zh: '把这张星区渐变卡滑到底栏背后，拖动或按压胶囊即可观察折射、磨砂与水滴色散。',
+            en: 'Infinite Improbability Drive — slide this spectrum card under the dock to inspect glass refraction and dispersion.',
+            zhFontSize: 13.5,
+            zhColor: scheme.onSurfaceVariant,
           ),
         ],
       ),
@@ -574,7 +680,7 @@ class _ColorRibbonPreviewCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '高对比色带对照',
+            'Infinite Improbability Spectrum · 6 色色带',
             style: AppTextStyle.subheadline
                 .of(context, emphasized: true)
                 .copyWith(color: scheme.onSurface),
@@ -629,7 +735,7 @@ class _DarkContrastPreviewCard extends StatelessWidget {
                   shape: AppShape.full,
                 ),
                 child: const Text(
-                  '深色背景对照',
+                  'DEEP SPACE',
                   style: TextStyle(
                     color: Color(0xFF7DD3FC),
                     fontSize: 11,
@@ -645,7 +751,7 @@ class _DarkContrastPreviewCard extends StatelessWidget {
                   shape: AppShape.full,
                 ),
                 child: const Text(
-                  '高光与色散',
+                  '深空尺度',
                   style: TextStyle(
                     color: Color(0xFFF9A8D4),
                     fontSize: 11,
@@ -657,7 +763,7 @@ class _DarkContrastPreviewCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           const Text(
-            '深色图片与夜景封面穿过玻璃底栏时的对比度预览',
+            'Space is big. · 太空无比辽阔',
             style: TextStyle(
               color: Colors.white,
               fontSize: 15,
@@ -667,12 +773,61 @@ class _DarkContrastPreviewCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            '观察底栏 45° 斜角白高光以及按压拖动时水滴胶囊边缘的彩色折射。',
+            '你或许觉得从家走到药店的路已经够远了，但跟太空比起来，那简直连零头都算不上。',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.72),
+              color: Colors.white.withValues(alpha: 0.84),
               fontSize: 13.5,
               height: 1.45,
             ),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.only(left: 8),
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(
+                  color: const Color(0xFF7DD3FC).withValues(alpha: 0.5),
+                  width: 2,
+                ),
+              ),
+            ),
+            child: Text(
+              "You just won't believe how vastly, hugely, mind-bogglingly big it is. That's just peanuts to space.",
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.64),
+                fontSize: 12.5,
+                height: 1.42,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FarewellPreviewCard extends StatelessWidget {
+  const _FarewellPreviewCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    return FrostedCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'So Long, and Thanks for All the Fish',
+            style: AppTextStyle.headline
+                .of(context)
+                .copyWith(color: scheme.onSurface, height: 1.3),
+          ),
+          const SizedBox(height: 6),
+          const _BilingualExcerpt(
+            zh: '在地球的智慧物种中，海豚排在第二位，人类只排第三。临走前它们最后一次跃出水面，留下赠言：“再见，谢谢你们的鱼。”',
+            en: 'The last ever dolphin message was misinterpreted as a surprisingly sophisticated double-backwards-somersault: "So long, and thanks for all the fish."',
+            zhFontSize: 14,
           ),
         ],
       ),

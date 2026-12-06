@@ -1,6 +1,10 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import 'im_models.dart';
+
+export 'im_models.dart';
+
 /// 本地数据库条目模型（对应 TiebaLite Room 6 张表：accounts / blocks / drafts / history / search_history / top_forums）。
 class AccountRecord {
   const AccountRecord({
@@ -231,13 +235,76 @@ class LocalDb {
   final List<HistoryRecord> _memHistory = [];
   final List<String> _memSearch = [];
   final Set<String> _memTopForums = {};
+  final Map<String, ImSyncStateRecord> _memImSync = {};
+  final Map<String, ImConversationRecord> _memImConversations = {};
+  final List<ImMessageRecord> _memImMessages = [];
+  int _memImMsgSeq = 1;
+
+  static Future<void> _createImTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS im_sync_state (
+        account_uid TEXT PRIMARY KEY,
+        priv_gid INTEGER NOT NULL DEFAULT 0,
+        last_synced_msg_id INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS im_conversations (
+        account_uid TEXT NOT NULL,
+        peer_uid INTEGER NOT NULL,
+        peer_name TEXT NOT NULL DEFAULT '',
+        peer_name_show TEXT NOT NULL DEFAULT '',
+        peer_portrait TEXT NOT NULL DEFAULT '',
+        last_msg_id INTEGER NOT NULL DEFAULT 0,
+        last_local_msg_id INTEGER NOT NULL DEFAULT 0,
+        last_content TEXT NOT NULL DEFAULT '',
+        last_msg_type INTEGER NOT NULL DEFAULT 1,
+        last_time INTEGER NOT NULL DEFAULT 0,
+        unread_count INTEGER NOT NULL DEFAULT 0,
+        peer_read_msg_id INTEGER NOT NULL DEFAULT 0,
+        my_reported_read_msg_id INTEGER NOT NULL DEFAULT 0,
+        pinned INTEGER NOT NULL DEFAULT 0,
+        hidden INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (account_uid, peer_uid)
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_im_conv_sort
+      ON im_conversations (account_uid, hidden, pinned DESC, last_time DESC)
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS im_messages (
+        local_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_uid TEXT NOT NULL,
+        peer_uid INTEGER NOT NULL,
+        server_msg_id INTEGER NOT NULL DEFAULT 0,
+        record_id INTEGER NOT NULL DEFAULT 0,
+        direction INTEGER NOT NULL DEFAULT 0,
+        msg_type INTEGER NOT NULL DEFAULT 1,
+        content TEXT NOT NULL DEFAULT '',
+        create_time INTEGER NOT NULL DEFAULT 0,
+        status INTEGER NOT NULL DEFAULT 1,
+        fail_reason TEXT NOT NULL DEFAULT ''
+      )
+    ''');
+    await db.execute('''
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_im_msg_dedup
+      ON im_messages (account_uid, server_msg_id)
+      WHERE server_msg_id > 0
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_im_msg_peer
+      ON im_messages (account_uid, peer_uid, create_time DESC, local_id DESC)
+    ''');
+  }
 
   static Future<LocalDb> open() async {
     final dir = await getDatabasesPath();
     final path = p.join(dir, 'tieba_frosted.db');
     final db = await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE accounts (
@@ -296,6 +363,12 @@ class LocalDb {
             created_at INTEGER NOT NULL
           )
         ''');
+        await _createImTables(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _createImTables(db);
+        }
       },
     );
     return LocalDb._(db);
@@ -573,6 +646,226 @@ class LocalDb {
         whereArgs: [forumName],
       );
     }
+  }
+
+  // ---- Private Messages (IM) ----
+
+  String _convKey(String accountUid, int peerUid) => '$accountUid:$peerUid';
+
+  Future<ImSyncStateRecord> getImSyncState(String accountUid) async {
+    if (_isMemory) {
+      return _memImSync[accountUid] ??
+          ImSyncStateRecord(accountUid: accountUid);
+    }
+    final rows = await _db!.query(
+      'im_sync_state',
+      where: 'account_uid = ?',
+      whereArgs: [accountUid],
+      limit: 1,
+    );
+    if (rows.isEmpty) return ImSyncStateRecord(accountUid: accountUid);
+    return ImSyncStateRecord.fromMap(rows.first);
+  }
+
+  Future<void> saveImSyncState(ImSyncStateRecord record) async {
+    if (_isMemory) {
+      _memImSync[record.accountUid] = record;
+      return;
+    }
+    await _db!.insert(
+      'im_sync_state',
+      record.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<List<ImConversationRecord>> getImConversations(
+    String accountUid, {
+    bool includeHidden = false,
+  }) async {
+    if (_isMemory) {
+      final list = _memImConversations.values
+          .where(
+            (c) => c.accountUid == accountUid && (includeHidden || !c.hidden),
+          )
+          .toList();
+      list.sort((a, b) {
+        if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
+        final t = b.lastTime.compareTo(a.lastTime);
+        if (t != 0) return t;
+        return b.peerUid.compareTo(a.peerUid);
+      });
+      return list;
+    }
+    final rows = await _db!.query(
+      'im_conversations',
+      where: includeHidden
+          ? 'account_uid = ?'
+          : 'account_uid = ? AND hidden = 0',
+      whereArgs: [accountUid],
+      orderBy: 'pinned DESC, last_time DESC, peer_uid DESC',
+    );
+    return rows.map(ImConversationRecord.fromMap).toList();
+  }
+
+  Future<ImConversationRecord?> getImConversation(
+    String accountUid,
+    int peerUid,
+  ) async {
+    if (_isMemory) {
+      return _memImConversations[_convKey(accountUid, peerUid)];
+    }
+    final rows = await _db!.query(
+      'im_conversations',
+      where: 'account_uid = ? AND peer_uid = ?',
+      whereArgs: [accountUid, peerUid],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return ImConversationRecord.fromMap(rows.first);
+  }
+
+  Future<void> upsertImConversation(ImConversationRecord record) async {
+    if (_isMemory) {
+      _memImConversations[_convKey(record.accountUid, record.peerUid)] = record;
+      return;
+    }
+    await _db!.insert(
+      'im_conversations',
+      record.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteImConversation(
+    String accountUid,
+    int peerUid, {
+    bool clearMessages = true,
+  }) async {
+    if (_isMemory) {
+      _memImConversations.remove(_convKey(accountUid, peerUid));
+      if (clearMessages) {
+        _memImMessages.removeWhere(
+          (m) => m.accountUid == accountUid && m.peerUid == peerUid,
+        );
+      }
+      return;
+    }
+    await _db!.delete(
+      'im_conversations',
+      where: 'account_uid = ? AND peer_uid = ?',
+      whereArgs: [accountUid, peerUid],
+    );
+    if (clearMessages) {
+      await clearImConversationMessages(accountUid, peerUid);
+    }
+  }
+
+  /// 按时间倒序（最新在 index 0）分页查询会话消息。
+  Future<List<ImMessageRecord>> getImMessages(
+    String accountUid,
+    int peerUid, {
+    int limit = 30,
+    int? beforeLocalId,
+  }) async {
+    if (_isMemory) {
+      final list = _memImMessages
+          .where(
+            (m) =>
+                m.accountUid == accountUid &&
+                m.peerUid == peerUid &&
+                (beforeLocalId == null || m.localId < beforeLocalId),
+          )
+          .toList();
+      list.sort((a, b) {
+        final t = b.createTime.compareTo(a.createTime);
+        if (t != 0) return t;
+        return b.localId.compareTo(a.localId);
+      });
+      return list.take(limit).toList();
+    }
+    final where = beforeLocalId == null
+        ? 'account_uid = ? AND peer_uid = ?'
+        : 'account_uid = ? AND peer_uid = ? AND local_id < ?';
+    final args = beforeLocalId == null
+        ? [accountUid, peerUid]
+        : [accountUid, peerUid, beforeLocalId];
+    final rows = await _db!.query(
+      'im_messages',
+      where: where,
+      whereArgs: args,
+      orderBy: 'create_time DESC, local_id DESC',
+      limit: limit,
+    );
+    return rows.map(ImMessageRecord.fromMap).toList();
+  }
+
+  /// 插入一条私信消息；若 `serverMsgId > 0` 且同账号已存在则幂等忽略并返回 `null`。
+  Future<ImMessageRecord?> insertImMessage(ImMessageRecord record) async {
+    if (_isMemory) {
+      if (record.serverMsgId > 0) {
+        final exists = _memImMessages.any(
+          (m) =>
+              m.accountUid == record.accountUid &&
+              m.serverMsgId == record.serverMsgId,
+        );
+        if (exists) return null;
+      }
+      final saved = record.copyWith(localId: _memImMsgSeq++);
+      _memImMessages.add(saved);
+      return saved;
+    }
+    final rowId = await _db!.insert(
+      'im_messages',
+      record.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+    if (rowId <= 0) return null;
+    return record.copyWith(localId: rowId);
+  }
+
+  Future<void> updateImMessage(ImMessageRecord record) async {
+    if (record.localId <= 0) return;
+    if (_isMemory) {
+      final idx = _memImMessages.indexWhere((m) => m.localId == record.localId);
+      if (idx >= 0) _memImMessages[idx] = record;
+      return;
+    }
+    await _db!.update(
+      'im_messages',
+      record.toMap(),
+      where: 'local_id = ?',
+      whereArgs: [record.localId],
+    );
+  }
+
+  Future<void> deleteImMessage(int localId) async {
+    if (_isMemory) {
+      _memImMessages.removeWhere((m) => m.localId == localId);
+      return;
+    }
+    await _db!.delete(
+      'im_messages',
+      where: 'local_id = ?',
+      whereArgs: [localId],
+    );
+  }
+
+  Future<void> clearImConversationMessages(
+    String accountUid,
+    int peerUid,
+  ) async {
+    if (_isMemory) {
+      _memImMessages.removeWhere(
+        (m) => m.accountUid == accountUid && m.peerUid == peerUid,
+      );
+      return;
+    }
+    await _db!.delete(
+      'im_messages',
+      where: 'account_uid = ? AND peer_uid = ?',
+      whereArgs: [accountUid, peerUid],
+    );
   }
 }
 

@@ -116,9 +116,7 @@ class ThreadCard extends StatelessWidget {
         );
     final abstractText = thread.abstractText.trim();
     final showAbs =
-        showThreadAbstract &&
-        abstractText.isNotEmpty &&
-        abstractText != title;
+        showThreadAbstract && abstractText.isNotEmpty && abstractText != title;
     final metaParts = <String>[
       // 昵称占标题行，用户名以 @ 形式排在时间前面。
       if (showBothUsernameAndNickname) thread.author.atUserName,
@@ -133,7 +131,8 @@ class ThreadCard extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: '${thread.forumName.isNotEmpty ? "${thread.forumName}吧 " : ""}$title',
+      label:
+          '${thread.forumName.isNotEmpty ? "${thread.forumName}吧 " : ""}$title',
       child: FrostedCard(
         onPressed: onTap,
         onLongPress: onLongPress == null
@@ -226,19 +225,13 @@ class ThreadCard extends StatelessWidget {
                 if (thread.isTop) ...[
                   Padding(
                     padding: const EdgeInsets.only(top: 3, right: 6),
-                    child: FrostedTag(
-                      label: '置顶',
-                      color: scheme.error,
-                    ),
+                    child: FrostedTag(label: '置顶', color: scheme.error),
                   ),
                 ],
                 if (thread.isGood) ...[
                   Padding(
                     padding: const EdgeInsets.only(top: 3, right: 6),
-                    child: FrostedTag(
-                      label: '精',
-                      color: context.warning,
-                    ),
+                    child: FrostedTag(label: '精', color: context.warning),
                   ),
                 ],
                 Expanded(
@@ -266,36 +259,40 @@ class ThreadCard extends StatelessWidget {
             ],
             if (!hideMedia && thread.video != null) ...[
               const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppCorner.md),
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      RemoteImage(
-                        url: thread.video!.thumbnailUrl,
-                        cacheWidth: 768,
-                        fit: BoxFit.cover,
-                      ),
-                      const ColoredBox(color: Color(0x3D000000)),
-                      Center(
-                        child: Container(
-                          width: 44,
-                          height: 44,
-                          alignment: Alignment.center,
-                          decoration: const ShapeDecoration(
-                            color: Color(0x99000000),
-                            shape: AppShape.full,
-                          ),
-                          child: const GlyphIcon(
-                            FrostedGlyphs.play,
-                            size: 22,
-                            color: Color(0xFFFFFFFF),
+              // 16:9 的封面别跟着宽内容列一路放大，超过媒体上限就停。
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: mediaMaxWidth),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppCorner.md),
+                  child: AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        RemoteImage(
+                          url: thread.video!.thumbnailUrl,
+                          cacheWidth: 768,
+                          fit: BoxFit.cover,
+                        ),
+                        const ColoredBox(color: Color(0x3D000000)),
+                        Center(
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            alignment: Alignment.center,
+                            decoration: const ShapeDecoration(
+                              color: Color(0x99000000),
+                              shape: AppShape.full,
+                            ),
+                            child: const GlyphIcon(
+                              FrostedGlyphs.play,
+                              size: 22,
+                              color: Color(0xFFFFFFFF),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -408,19 +405,27 @@ class _ActionPill extends StatelessWidget {
                   if (animated)
                     CountRoll(
                       text: label,
-                      style: AppTextStyle.footnote.of(context).copyWith(
-                        color: color,
-                        fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                      ),
+                      style: AppTextStyle.footnote
+                          .of(context)
+                          .copyWith(
+                            color: color,
+                            fontWeight: active
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                          ),
                     )
                   else
                     Text(
                       label,
                       maxLines: 1,
-                      style: AppTextStyle.footnote.of(context).copyWith(
-                        color: color,
-                        fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                      ),
+                      style: AppTextStyle.footnote
+                          .of(context)
+                          .copyWith(
+                            color: color,
+                            fontWeight: active
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                          ),
                     ),
                 ],
               ),

@@ -18,6 +18,7 @@ import 'chrome.dart';
 import 'nav.dart';
 import 'official_client.dart';
 import 'pages/about_page.dart';
+import 'pages/chat_page.dart';
 import 'pages/dock_glass_settings_page.dart';
 import 'pages/edit_profile_page.dart';
 import 'pages/follow_list_page.dart';
@@ -30,6 +31,7 @@ import 'pages/hot_topic_list_page.dart';
 import 'pages/image_viewer_page.dart';
 import 'pages/login_page.dart';
 import 'pages/notice_center_page.dart';
+import 'pages/private_message_list.dart';
 import 'pages/reply_page.dart';
 import 'pages/search_forum_page.dart';
 import 'pages/search_page.dart';
@@ -62,9 +64,10 @@ Future<void> openForum(
   String initialAvatar = '',
 }) {
   if (forumName.trim().isEmpty) return Future.value();
-  return pushPage(
+  return openDetail(
     context,
     ForumPage(forumName: forumName.trim(), initialAvatar: initialAvatar),
+    selection: 'forum:${forumName.trim()}',
   );
 }
 
@@ -72,19 +75,14 @@ Future<void> openForumDetail(
   BuildContext context, {
   required int forumId,
   required String forumName,
-}) => pushPage(
-  context,
-  ForumDetailPage(forumId: forumId, forumName: forumName),
-);
+}) =>
+    pushPage(context, ForumDetailPage(forumId: forumId, forumName: forumName));
 
 Future<void> openForumRule(
   BuildContext context, {
   required int forumId,
   required String forumName,
-}) => pushPage(
-  context,
-  ForumRulePage(forumId: forumId, forumName: forumName),
-);
+}) => pushPage(context, ForumRulePage(forumId: forumId, forumName: forumName));
 
 /// 打开官方吧务后台（删帖、封禁、申诉都在里面）。非吧务打开会被网站提示无权限。
 Future<void> openBawuConsole(BuildContext context, String forumName) {
@@ -109,7 +107,7 @@ Future<void> openThread(
   String initialTitle = '',
   bool fromStore = false,
   bool focusReplies = false,
-}) => pushPage(
+}) => openDetail(
   context,
   ThreadPage(
     threadId: threadId,
@@ -122,6 +120,7 @@ Future<void> openThread(
     initialTitle: initialTitle,
     fromStore: fromStore,
   ),
+  selection: 'thread:$threadId',
 );
 
 Future<void> openSubPosts(
@@ -134,7 +133,7 @@ Future<void> openSubPosts(
   int subPostId = 0,
   String tbs = '',
   TiebaPost? initialPost,
-}) => pushPage(
+}) => openDetail(
   context,
   SubPostsPage(
     threadId: threadId,
@@ -146,6 +145,7 @@ Future<void> openSubPosts(
     tbs: tbs,
     initialPost: initialPost,
   ),
+  selection: 'subposts:$threadId:$postId',
 );
 
 Future<bool?> openReply(
@@ -227,10 +227,8 @@ Future<void> openSearchThread(
   BuildContext context,
   String keyword, {
   String? forumName,
-}) => pushPage(
-  context,
-  SearchThreadPage(keyword: keyword, forumName: forumName),
-);
+}) =>
+    pushPage(context, SearchThreadPage(keyword: keyword, forumName: forumName));
 
 Future<void> openSearchUser(BuildContext context, String keyword) =>
     pushPage(context, SearchUserPage(keyword: keyword));
@@ -240,13 +238,10 @@ Future<void> openUserProfile(
   int? uid,
   String portrait = '',
   String initialName = '',
-}) => pushPage(
+}) => openDetail(
   context,
-  UserProfilePage(
-    uid: uid,
-    portrait: portrait,
-    initialName: initialName,
-  ),
+  UserProfilePage(uid: uid, portrait: portrait, initialName: initialName),
+  selection: 'user:$uid',
 );
 
 Future<void> openFollowList(
@@ -254,16 +249,9 @@ Future<void> openFollowList(
   int? uid,
   String title = '关注列表',
   bool isFans = false,
-}) => pushPage(
-  context,
-  FollowListPage(uid: uid, title: title, isFans: isFans),
-);
+}) => pushPage(context, FollowListPage(uid: uid, title: title, isFans: isFans));
 
-/// 贴吧网页版私信地址。
-///
-/// 私信只走百度 IM 的 WebSocket 通道（`im.tieba.baidu.com:8000`），客户端
-/// 没有可直接调用的 HTTP 接口；网页版 `im/pcmsg` 能收发文字私信，登录态
-/// 靠 [CookieVault] 推进 WebView 复用。
+/// 贴吧网页版私信地址（用于历史漫游与富媒体私信兜底）。
 ///
 /// 带 [uid] 时顺手拼上 `uid` 参数：网页端认它就直接落到与该吧友的会话，
 /// 不认也只是停在私信中心，不会开错人。
@@ -273,26 +261,77 @@ String privateMessageUrl({int uid = 0}) {
   return Uri.parse(base).replace(queryParameters: {'uid': '$uid'}).toString();
 }
 
-/// 打开网页版私信（内置浏览器）。
-///
-/// 未登录先引导登录；登录后把 Cookie 推进 WebView —— 只贴了 BDUSS 的账号
-/// 也要带上 STOKEN / BAIDUID，否则网页会把自己当成未登录。
-Future<void> openPrivateMessages(BuildContext context, {int uid = 0}) async {
+Future<bool> _ensureLoggedInForDm(BuildContext context) async {
   final store = context.read<FrostedStore>();
-  if (!store.isLoggedIn) {
-    final ok = await showFrostedConfirm(
-      context,
-      title: '需要登录',
-      message: '私信需要贴吧账号登录后才能收发',
-      confirmText: '去登录',
-    );
-    if (ok != true || !context.mounted) return;
-    final loggedIn = await openLogin(context);
-    if (loggedIn != true || !context.mounted) return;
+  if (store.isLoggedIn) return true;
+  final ok = await showFrostedConfirm(
+    context,
+    title: '需要登录',
+    message: '私信需要贴吧账号登录后才能收发',
+    confirmText: '去登录',
+  );
+  if (ok != true || !context.mounted) return false;
+  final loggedIn = await openLogin(context);
+  return loggedIn == true && context.mounted;
+}
+
+/// 打开本地私信聊天页（直连贴吧 IM WebSocket + 本地 SQLite 持久化）。
+///
+/// [preferDetailPane] 为 true 时在平板宽屏走右栏展示（消息页私信分栏点会话）；
+/// 从他人主页进入时若已在右栏内则留在右栏下钻，否则整页推入。
+Future<void> openPrivateChat(
+  BuildContext context, {
+  required int uid,
+  String name = '',
+  String nameShow = '',
+  String portrait = '',
+  bool preferDetailPane = false,
+}) async {
+  if (uid <= 0) return;
+  if (!await _ensureLoggedInForDm(context) || !context.mounted) return;
+  final page = ChatPage(
+    key: ValueKey('chat-$uid'),
+    peerUid: uid,
+    initialName: name,
+    initialNameShow: nameShow,
+    initialPortrait: portrait,
+  );
+  final pane = DetailPaneScope.maybeOf(context);
+  if (preferDetailPane || (pane != null && pane.owns(context))) {
+    await openDetail(context, page, selection: 'dm:$uid');
+  } else {
+    await pushPage(context, page);
   }
-  await store.cookies.pushToWebView();
+}
+
+/// 打开本地私信入口：带 [uid] 直达本地聊天页，不带 [uid] 进本地私信列表页。
+Future<void> openPrivateMessages(
+  BuildContext context, {
+  int uid = 0,
+  String name = '',
+  String nameShow = '',
+  String portrait = '',
+}) async {
+  if (uid > 0) {
+    await openPrivateChat(
+      context,
+      uid: uid,
+      name: name,
+      nameShow: nameShow,
+      portrait: portrait,
+    );
+    return;
+  }
+  if (!await _ensureLoggedInForDm(context) || !context.mounted) return;
+  await pushPage(context, const PrivateMessageListPage());
+}
+
+/// 网页版私信兜底（内置浏览器，用于查看云端历史漫游或图片/语音私信）。
+Future<void> openPrivateMessagesWeb(BuildContext context, {int uid = 0}) async {
+  if (!await _ensureLoggedInForDm(context) || !context.mounted) return;
+  await context.read<FrostedStore>().cookies.pushToWebView();
   if (!context.mounted) return;
-  await openWeb(context, privateMessageUrl(uid: uid), title: '私信');
+  await openWeb(context, privateMessageUrl(uid: uid), title: '网页版私信');
 }
 
 Future<void> openUserPost(
@@ -329,9 +368,10 @@ Future<void> openHotTopicDetail(
   BuildContext context, {
   required int topicId,
   required String topicName,
-}) => pushPage(
+}) => openDetail(
   context,
   HotTopicDetailPage(topicId: topicId, topicName: topicName),
+  selection: 'topic:$topicId',
 );
 
 Future<void> openImageViewer(
@@ -354,7 +394,12 @@ Future<void> openVideoPlayer(
   BuildContext context, {
   required String videoUrl,
   String title = '视频播放',
-}) => pushPage(context, VideoPage(videoUrl: videoUrl, title: title));
+}) => pushPage(
+  context,
+  VideoPage(videoUrl: videoUrl, title: title),
+  // 播放器是沉浸式的整页黑底画布，不进限宽内容列。
+  capped: false,
+);
 
 /// 打开登录页。
 ///
@@ -365,11 +410,7 @@ Future<void> openVideoPlayer(
 Future<bool?> openLogin(BuildContext context, {bool fresh = false}) =>
     pushPage<bool>(context, LoginPage(fresh: fresh), dragBack: false);
 
-Future<void> openWeb(
-  BuildContext context,
-  String url, {
-  String? title,
-}) =>
+Future<void> openWeb(BuildContext context, String url, {String? title}) =>
     // 同理：内置浏览器里的横向拖动（滑块、图片、站内控件）不该被识别成返回。
     pushPage(context, WebPage(url: url, initialTitle: title), dragBack: false);
 
@@ -465,8 +506,7 @@ Future<bool> showThreadContextMenu(
   final repo = context.read<TiebaRepo>();
   final myUid = int.tryParse(store.uid) ?? 0;
   final mine =
-      myUid > 0 &&
-      (thread.authorId == myUid || thread.author.id == myUid);
+      myUid > 0 && (thread.authorId == myUid || thread.author.id == myUid);
   final choices = <FrostedChoice<String>>[
     const FrostedChoice(value: 'copy_text', label: '复制'),
     const FrostedChoice(value: 'copy_link', label: '复制帖子链接'),
@@ -522,11 +562,7 @@ Future<bool> showThreadContextMenu(
     case 'report_thread':
       if (thread.firstPostId <= 0) {
         if (context.mounted) {
-          showFrostedToast(
-            context,
-            '需要先打开帖子才能举报',
-            level: BannerLevel.error,
-          );
+          showFrostedToast(context, '需要先打开帖子才能举报', level: BannerLevel.error);
         }
         return false;
       }
@@ -724,11 +760,7 @@ Future<void> runOneClickOkSign(BuildContext context) async {
     }
   } on Object catch (e) {
     final message = cleanError(e);
-    await okSignNotifier.show(
-      title: '签到失败',
-      text: message,
-      accent: accent,
-    );
+    await okSignNotifier.show(title: '签到失败', text: message, accent: accent);
     if (context.mounted) {
       showFrostedToast(context, message, level: BannerLevel.error);
     }

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../data/dock_tabs.dart';
 import '../../data/font_scale.dart';
 import '../../data/notice_center.dart';
+import '../../data/oksign_notifier.dart';
 import '../../data/settings.dart';
 import '../../data/store.dart';
 import '../../data/updater.dart';
@@ -118,7 +119,11 @@ class SettingsPage extends StatelessWidget {
               FrostedListRow(
                 leading: const GlyphIcon(FrostedGlyphs.calendarCheck, size: 19),
                 title: const Text('自动签到与一键全签'),
-                subtitle: Text(settings.autoSign ? '已开启定时提醒' : '支持 mSign 批量全签'),
+                subtitle: Text(
+                  settings.autoSign
+                      ? '每日 ${settings.autoSignHour.toString().padLeft(2, '0')}:${settings.autoSignMinute.toString().padLeft(2, '0')} 自动签到'
+                      : '支持 mSign 批量全签',
+                ),
                 trailing: const GlyphIcon(Glyphs.chevronForward, size: 16),
                 onPressed: () => openSettingsOkSign(context),
               ),
@@ -177,6 +182,23 @@ class SettingsPage extends StatelessWidget {
                     onPressed: () => settings.setNotifyAt(!settings.notifyAt),
                   ),
                   FrostedListRow(
+                    leading: const GlyphIcon(FrostedGlyphs.bell, size: 19),
+                    title: const Text('系统通知栏提醒'),
+                    subtitle: const Text('新回复或 @提到 推送到系统通知栏，后台定时生效，点开直达原帖'),
+                    trailing: Switch(
+                      value: settings.notifySystem,
+                      onChanged: (v) async {
+                        await settings.setNotifySystem(v);
+                        if (v) await noticeNotifier.requestPermission();
+                      },
+                    ),
+                    onPressed: () async {
+                      final next = !settings.notifySystem;
+                      await settings.setNotifySystem(next);
+                      if (next) await noticeNotifier.requestPermission();
+                    },
+                  ),
+                  FrostedListRow(
                     leading: const GlyphIcon(FrostedGlyphs.info, size: 19),
                     title: const Text('新通知横幅'),
                     subtitle: const Text('应用在前台时从顶上弹一条，点开进通知中心'),
@@ -190,7 +212,13 @@ class SettingsPage extends StatelessWidget {
                   FrostedListRow(
                     leading: const GlyphIcon(FrostedGlyphs.clock, size: 19),
                     title: const Text('自动检查'),
-                    subtitle: Text(settings.notifyInterval.label),
+                    subtitle: Text(
+                      settings.notifySystem &&
+                              settings.notifyInterval.minutes > 0 &&
+                              settings.notifyInterval.minutes < 15
+                          ? '${settings.notifyInterval.label}（后台按系统下限每 15 分钟）'
+                          : settings.notifyInterval.label,
+                    ),
                     trailing: const GlyphIcon(Glyphs.chevronForward, size: 16),
                     onPressed: () => _pickNotifyInterval(context, settings),
                   ),

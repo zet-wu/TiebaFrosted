@@ -16,6 +16,7 @@ class TiebaRichContent extends StatelessWidget {
     super.key,
     required this.nodes,
     this.style,
+    this.linkColor,
     this.maxLines,
     this.hideMedia = false,
     this.onLinkTap,
@@ -26,6 +27,7 @@ class TiebaRichContent extends StatelessWidget {
 
   final List<TiebaRichNode> nodes;
   final TextStyle? style;
+  final Color? linkColor;
   final int? maxLines;
   final bool hideMedia;
   final void Function(String url)? onLinkTap;
@@ -36,7 +38,8 @@ class TiebaRichContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (nodes.isEmpty) return const SizedBox.shrink();
-    final baseStyle = style ??
+    final baseStyle =
+        style ??
         AppTextStyle.body
             .of(context)
             .copyWith(color: context.colorScheme.onSurface);
@@ -56,6 +59,7 @@ class TiebaRichContent extends StatelessWidget {
         _InlineRichText(
           nodes: trimmed,
           style: baseStyle,
+          linkColor: linkColor,
           maxLines: maxLines,
           onLinkTap: onLinkTap,
           onAtTap: onAtTap,
@@ -131,26 +135,48 @@ class TiebaRichContent extends StatelessWidget {
     );
   }
 
+  /// 去掉首尾的空文本节点。
+  ///
+  /// 用下标扫描而不是反复 `removeAt(0)`：后者是 O(n²)，节点多时会卡在开头。
   List<TiebaRichNode> _trimInlineNodes(List<TiebaRichNode> input) {
-    final result = List<TiebaRichNode>.of(input);
-    while (result.isNotEmpty &&
-        result.first is RichTextNode &&
-        (result.first as RichTextNode).text.trim().isEmpty) {
-      result.removeAt(0);
+    var start = 0;
+    var end = input.length;
+    while (start < end && _isBlankText(input[start])) {
+      start++;
     }
-    while (result.isNotEmpty &&
-        result.last is RichTextNode &&
-        (result.last as RichTextNode).text.trim().isEmpty) {
-      result.removeLast();
+    while (end > start && _isBlankText(input[end - 1])) {
+      end--;
     }
-    return result;
+    return input.sublist(start, end);
   }
+
+  static bool _isBlankText(TiebaRichNode node) =>
+      node is RichTextNode && node.text.trim().isEmpty;
+}
+
+/// 内容有多长（字符数，媒体节点按 1 计）。
+///
+/// 用来决定要不要折叠：贴吧主楼动辄几万字，一次性排版会让首屏卡住好几秒，
+/// 而提前折起来只断前几十行就能立刻出来。
+int richContentCharCount(List<TiebaRichNode> nodes) {
+  var total = 0;
+  for (final node in nodes) {
+    total += switch (node) {
+      RichTextNode(:final text) => text.length,
+      RichLinkNode(:final label, :final url) =>
+        (label.isEmpty ? url : label).length,
+      RichAtNode(:final text) => text.length,
+      _ => 1,
+    };
+  }
+  return total;
 }
 
 class _InlineRichText extends StatefulWidget {
   const _InlineRichText({
     required this.nodes,
     required this.style,
+    this.linkColor,
     this.maxLines,
     this.onLinkTap,
     this.onAtTap,
@@ -158,6 +184,7 @@ class _InlineRichText extends StatefulWidget {
 
   final List<TiebaRichNode> nodes;
   final TextStyle style;
+  final Color? linkColor;
   final int? maxLines;
   final void Function(String url)? onLinkTap;
   final void Function(int uid, String name)? onAtTap;
@@ -167,14 +194,37 @@ class _InlineRichText extends StatefulWidget {
 }
 
 class _InlineRichTextState extends State<_InlineRichText> {
-  final List<TapGestureRecognizer> _recognizers = [];
+  List<TapGestureRecognizer> _recognizers = [];
+
+  /// 上一次算好的 span 列表与它的输入。
+  ///
+  /// 长帖里每层楼可能有成百上千个节点，原来每次 build 都重建一遍 span 和
+  /// recognizer（还要先全销毁），滚动或任何 setState 都会白烧一次。输入没变
+  /// 就复用。
+  List<InlineSpan>? _spans;
+  ({
+    List<TiebaRichNode> nodes,
+    TextStyle style,
+    Color accent,
+    double emoSize,
+    Object? link,
+    Object? at,
+  })?
+  _spansFor;
 
   @override
   void dispose() {
+    _disposeSpans();
+    super.dispose();
+  }
+
+  void _disposeSpans() {
     for (final r in _recognizers) {
       r.dispose();
     }
-    super.dispose();
+    _recognizers = [];
+    _spans = null;
+    _spansFor = null;
   }
 
   TapGestureRecognizer _makeTap(VoidCallback onTap) {
@@ -185,13 +235,32 @@ class _InlineRichTextState extends State<_InlineRichText> {
 
   @override
   Widget build(BuildContext context) {
-    for (final r in _recognizers) {
-      r.dispose();
-    }
-    _recognizers.clear();
-
-    final accent = context.colorScheme.primary;
+    final accent = widget.linkColor ?? context.colorScheme.primary;
     final emoSize = (widget.style.fontSize ?? 16.0) * 1.25;
+    final key = (
+      nodes: widget.nodes,
+      style: widget.style,
+      accent: accent,
+      emoSize: emoSize,
+      link: widget.onLinkTap,
+      at: widget.onAtTap,
+    );
+    if (_spans == null || _spansFor != key) {
+      _disposeSpans();
+      _spansFor = key;
+      _spans = _buildSpans(accent, emoSize);
+    }
+
+    return Text.rich(
+      TextSpan(style: widget.style, children: _spans),
+      maxLines: widget.maxLines,
+      overflow: widget.maxLines == null
+          ? TextOverflow.clip
+          : TextOverflow.ellipsis,
+    );
+  }
+
+  List<InlineSpan> _buildSpans(Color accent, double emoSize) {
     final spans = <InlineSpan>[];
 
     for (final node in widget.nodes) {
@@ -248,14 +317,112 @@ class _InlineRichTextState extends State<_InlineRichText> {
       }
     }
 
-    return Text.rich(
-      TextSpan(style: widget.style, children: spans),
-      maxLines: widget.maxLines,
-      overflow: widget.maxLines == null
-          ? TextOverflow.clip
-          : TextOverflow.ellipsis,
+    return spans;
+  }
+}
+
+/// 超长内容先折起来，点「展开全文」再看全部。
+///
+/// 贴吧主楼动辄几万字，一次把全文交给 `Text.rich` 会让首屏排版卡好几秒——
+/// 折叠时把 [collapsedLines] 当 `maxLines` 传下去，Flutter 只断这几行就收工，
+/// 内容没变形状，只是先不给全文排版。字数没到 [collapseAfter] 的完全不受影响。
+class CollapsibleRichContent extends StatefulWidget {
+  const CollapsibleRichContent({
+    super.key,
+    required this.nodes,
+    this.style,
+    this.hideMedia = false,
+    this.collapseAfter = 2400,
+    this.collapsedLines = 30,
+    this.onLinkTap,
+    this.onAtTap,
+    this.onImageTap,
+    this.onVideoTap,
+  });
+
+  final List<TiebaRichNode> nodes;
+  final TextStyle? style;
+  final bool hideMedia;
+
+  /// 超过这么多字符才折叠。
+  final int collapseAfter;
+
+  /// 折叠时先显示多少行。
+  final int collapsedLines;
+
+  final void Function(String url)? onLinkTap;
+  final void Function(int uid, String name)? onAtTap;
+  final void Function(List<RichImageNode> images, int index)? onImageTap;
+  final void Function(RichVideoNode video)? onVideoTap;
+
+  @override
+  State<CollapsibleRichContent> createState() => _CollapsibleRichContentState();
+}
+
+class _CollapsibleRichContentState extends State<CollapsibleRichContent> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final chars = richContentCharCount(widget.nodes);
+    final collapsible = chars > widget.collapseAfter;
+    final collapsed = collapsible && !_expanded;
+
+    final content = TiebaRichContent(
+      nodes: widget.nodes,
+      style: widget.style,
+      // 折叠时连图一起先不发：超长帖卡住的主因是几十张图同时解码下载，
+      // 只限文字行数并不能救首屏。「展开全文」本来就是「看全部内容」。
+      hideMedia: widget.hideMedia || collapsed,
+      // 折叠时只排这些行；展开或本来就短就排全文。
+      maxLines: collapsed ? widget.collapsedLines : null,
+      onLinkTap: widget.onLinkTap,
+      onAtTap: widget.onAtTap,
+      onImageTap: widget.onImageTap,
+      onVideoTap: widget.onVideoTap,
+    );
+    if (!collapsible) {
+      return content;
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        content,
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: TextButton(
+            onPressed: () => setState(() => _expanded = !_expanded),
+            child: Text(
+              _expanded ? '收起' : '展开全文（约 $chars 字）',
+              style: AppTextStyle.footnote
+                  .of(context)
+                  .copyWith(
+                    color: context.colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+          ),
+        ),
+      ],
     );
   }
+}
+
+/// 一张图实际要解码多少像素宽。///
+/// 以前各处的上限写死成 1080 / 768 / 540，平板把内容列放宽、屏幕 DPR 又高
+/// （2.5～3）时，图片会被拉伸到两三倍显示尺寸，看起来发糊。这里按「显示宽度
+/// × 设备像素比」算，[cap] 只用来兜住极端尺寸，不再当常态上限用。
+int _decodeWidthFor(
+  BuildContext context,
+  double logicalWidth, {
+  int cap = 2048,
+}) {
+  final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
+  if (!logicalWidth.isFinite || logicalWidth <= 0) {
+    return cap;
+  }
+  return (logicalWidth * dpr).round().clamp(1, cap);
 }
 
 class _SingleRichImage extends StatelessWidget {
@@ -271,19 +438,25 @@ class _SingleRichImage extends StatelessWidget {
     final maxHeight = MediaQuery.sizeOf(context).height * 0.55;
     final box = LayoutBuilder(
       builder: (context, constraints) {
-        final maxW = constraints.maxWidth.isFinite ? constraints.maxWidth : 320.0;
+        // 正文单图跟着内容列走，但不超过 [mediaMaxWidth]，免得宽列里一张
+        // 4:3 的图就占掉一屏高。手机上的可用宽度本来就小于这个上限，原样不变。
+        final maxW = mediaMaxWidthFor(
+          constraints.maxWidth.isFinite ? constraints.maxWidth : 320.0,
+        );
         final size = imagePreviewSize(
           maxWidth: maxW,
           aspect: aspect,
           maxHeight: maxHeight,
         );
-        final isUltraLong =
-            image.width > 0 && image.height > image.width * 3;
+        final isUltraLong = image.width > 0 && image.height > image.width * 3;
         final preview = RemoteImage(
           url: image.url,
           width: size.width,
           height: size.height,
-          maxCacheWidth: isUltraLong ? 480 : 1080,
+          // 解码宽度跟着实际显示尺寸走：原来写死 1080，平板宽列 + 高 DPR 上会糊。
+          maxCacheWidth: isUltraLong
+              ? 480
+              : _decodeWidthFor(context, size.width),
           // 尺寸按真实宽高比算好了，普通图不会裁；长图靠顶部对齐露出开头。
           fit: size.cropped ? BoxFit.cover : BoxFit.contain,
           alignment: Alignment.topCenter,
@@ -338,57 +511,61 @@ class _RichVideoBox extends StatelessWidget {
     final aspect = (video.width > 0 && video.height > 0)
         ? (video.width / video.height).clamp(0.6, 2.0)
         : 16 / 9;
-    final child = ClipRRect(
-      borderRadius: BorderRadius.circular(AppCorner.md),
-      child: AspectRatio(
-        aspectRatio: aspect,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            RemoteImage(
-              url: video.coverUrl,
-              cacheWidth: 768,
-              fit: BoxFit.cover,
-            ),
-            const ColoredBox(color: Color(0x3D000000)),
-            Center(
-              child: Container(
-                width: 48,
-                height: 48,
-                alignment: Alignment.center,
-                decoration: const ShapeDecoration(
-                  color: Color(0x99000000),
-                  shape: AppShape.full,
-                ),
-                child: const GlyphIcon(
-                  FrostedGlyphs.play,
-                  size: 24,
-                  color: Color(0xFFFFFFFF),
-                ),
+    // 视频封面同样不超过内容列的媒体上限，16:9 才不会在宽列里撑成一整屏。
+    final child = ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: mediaMaxWidth),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppCorner.md),
+        child: AspectRatio(
+          aspectRatio: aspect,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              RemoteImage(
+                url: video.coverUrl,
+                cacheWidth: 768,
+                fit: BoxFit.cover,
               ),
-            ),
-            if (video.duration > 0)
-              Positioned(
-                right: 8,
-                bottom: 8,
+              const ColoredBox(color: Color(0x3D000000)),
+              Center(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
+                  width: 48,
+                  height: 48,
+                  alignment: Alignment.center,
                   decoration: const ShapeDecoration(
                     color: Color(0x99000000),
-                    shape: AppShape.xs,
+                    shape: AppShape.full,
                   ),
-                  child: Text(
-                    _formatDuration(video.duration),
-                    style: AppTextStyle.caption2
-                        .of(context)
-                        .copyWith(color: const Color(0xFFFFFFFF)),
+                  child: const GlyphIcon(
+                    FrostedGlyphs.play,
+                    size: 24,
+                    color: Color(0xFFFFFFFF),
                   ),
                 ),
               ),
-          ],
+              if (video.duration > 0)
+                Positioned(
+                  right: 8,
+                  bottom: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: const ShapeDecoration(
+                      color: Color(0x99000000),
+                      shape: AppShape.xs,
+                    ),
+                    child: Text(
+                      _formatDuration(video.duration),
+                      style: AppTextStyle.caption2
+                          .of(context)
+                          .copyWith(color: const Color(0xFFFFFFFF)),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -431,17 +608,24 @@ class TiebaImageGrid extends StatelessWidget {
       final isUltraLong = img.width > 0 && img.height > img.width * 3;
       return LayoutBuilder(
         builder: (context, constraints) {
-          final w = (constraints.maxWidth * 0.78).clamp(160.0, 320.0);
-          final h = (w / aspect).clamp(110.0, 220.0);
+          // 平板上内容列变宽，单图跟着放大；高度上限按放大的倍数一起放宽。
+          // 可用宽度不超过 320 时，尺寸与改造前逐像素一致。
+          final size = gridSingleImageSize(
+            availableWidth: constraints.maxWidth,
+            aspect: aspect,
+            maxContentWidth: mediaMaxWidthFor(constraints.maxWidth),
+          );
           return PressScale(
             scale: 0.97,
             child: GestureDetector(
               onTap: onTap == null ? null : () => onTap!(0),
               child: RemoteImage(
                 url: img.url,
-                width: w,
-                height: h,
-                maxCacheWidth: isUltraLong ? 480 : 768,
+                width: size.width,
+                height: size.height,
+                maxCacheWidth: isUltraLong
+                    ? 480
+                    : _decodeWidthFor(context, size.width, cap: 1536),
                 fit: BoxFit.cover,
                 radius: AppCorner.md,
               ),
@@ -476,7 +660,7 @@ class TiebaImageGrid extends StatelessWidget {
                             shown[i].width > 0 &&
                                 shown[i].height > shown[i].width * 3
                             ? 360
-                            : 540,
+                            : _decodeWidthFor(context, itemW, cap: 1080),
                         fit: BoxFit.cover,
                         radius: AppCorner.sm + 4,
                       ),

@@ -7,13 +7,51 @@ Future<T?> pushPage<T>(
   BuildContext context,
   Widget page, {
   bool dragBack = true,
+  bool capped = true,
 }) {
   return Navigator.of(context).push<T>(
     _FrostedCardPageRoute<T>(
-      builder: (_) => PredictiveBackHost(child: page),
+      builder: (routeContext) {
+        final host = PredictiveBackHost(child: page);
+        if (!capped) return host;
+        // 平板把推入的页面也收成居中的内容列：这些页面在根 Navigator 上，
+        // 位于主壳的限宽列之上，不在这里收口就只有四个主格是窄的。
+        return ContentColumn(
+          backgroundColor: Theme.of(routeContext).scaffoldBackgroundColor,
+          child: host,
+        );
+      },
       dragBackEnabled: dragBack,
     ),
   );
+}
+
+/// 详情类页面：宽屏进右栏，窄屏与改造前一样整页推入。
+///
+/// 已经在右栏里时一律推入右栏自己的 Navigator，这样「帖子 → 楼中楼 → 用户主页」
+/// 的下钻留在右半边，不会盖住左边的列表。
+///
+/// [selection] 给列表用来标记当前选中的是哪一项。
+Future<T?> openDetail<T>(
+  BuildContext context,
+  Widget page, {
+  Object? selection,
+  bool dragBack = true,
+}) {
+  final pane = DetailPaneScope.maybeOf(context);
+  if (pane == null) {
+    return pushPage<T>(context, page, dragBack: dragBack);
+  }
+  if (pane.owns(context)) {
+    return Navigator.of(context).push<T>(
+      CardPageRoute<T>(builder: (_) => page, dragBackEnabled: dragBack),
+    );
+  }
+  if (context.canShowTwoPane) {
+    pane.show((_) => page, selection: selection);
+    return Future<T?>.value();
+  }
+  return pushPage<T>(context, page, dragBack: dragBack);
 }
 
 /// 轻量半透明看图路由：淡入 + 轻缩放，配合看图器下拉跟手关闭实时透出底层页面。

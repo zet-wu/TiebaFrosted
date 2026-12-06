@@ -434,6 +434,34 @@ class FollowedForum {
   );
 }
 
+/// 对关注贴吧列表做**稳定**排序：
+/// 1. 置顶贴吧排在最前；
+/// 2. 按等级 [FollowedForum.levelId] 从高到低排列；
+/// 3. 同等级下若有经验值则按 [FollowedForum.curScore] 降序；
+/// 4. 最后以原始索引升序打破平局，严格保留服务端在同等级内的顺序。
+///
+/// Dart 的 `List.sort` 在超过 32 项时会切换为不稳定的双轴快排，不能依赖仅返回 0 的比较器保序。
+List<FollowedForum> sortFollowedForums(
+  List<FollowedForum> list,
+  Set<String> topForums,
+) {
+  if (list.isEmpty) return const [];
+  final indexed = [
+    for (var i = 0; i < list.length; i++) (index: i, forum: list[i]),
+  ];
+  indexed.sort((a, b) {
+    final at = topForums.contains(a.forum.forumName) ? 0 : 1;
+    final bt = topForums.contains(b.forum.forumName) ? 0 : 1;
+    if (at != bt) return at.compareTo(bt);
+    final lvl = b.forum.levelId.compareTo(a.forum.levelId);
+    if (lvl != 0) return lvl;
+    final score = b.forum.curScore.compareTo(a.forum.curScore);
+    if (score != 0) return score;
+    return a.index.compareTo(b.index);
+  });
+  return [for (final e in indexed) e.forum];
+}
+
 class TiebaThread {
   const TiebaThread({
     required this.id,
@@ -809,6 +837,21 @@ class HotTopicDetailResult {
   final bool hasMore;
 }
 
+/// 用户回复列表里单条具体回复（服务端会把同一主题帖下的连续回复聚合进同一条 [UserPostItem]）。
+class UserPostReply {
+  const UserPostReply({
+    required this.postId,
+    this.text = '',
+    this.createTime = 0,
+    this.isSubPost = false,
+  });
+
+  final int postId;
+  final String text;
+  final int createTime;
+  final bool isSubPost;
+}
+
 class UserPostItem {
   const UserPostItem({
     required this.forumId,
@@ -826,6 +869,7 @@ class UserPostItem {
     this.replyNum = 0,
     this.agreeNum = 0,
     this.images = const [],
+    this.replies = const [],
   });
 
   final int forumId;
@@ -843,6 +887,17 @@ class UserPostItem {
   final int replyNum;
   final int agreeNum;
   final List<RichImageNode> images;
+  final List<UserPostReply> replies;
+}
+
+class UserPostPageResult {
+  const UserPostPageResult({
+    this.items = const [],
+    this.hidePost = false,
+  });
+
+  final List<UserPostItem> items;
+  final bool hidePost;
 }
 
 class UserProfileResult {
@@ -1125,11 +1180,25 @@ class UploadPicResult {
     required this.picId,
     required this.width,
     required this.height,
+    this.smallUrl = '',
+    this.smallWidth = 0,
+    this.smallHeight = 0,
+    this.bigUrl = '',
+    this.bigWidth = 0,
+    this.bigHeight = 0,
+    this.originUrl = '',
   });
 
   final String picId;
   final int width;
   final int height;
+  final String smallUrl;
+  final int smallWidth;
+  final int smallHeight;
+  final String bigUrl;
+  final int bigWidth;
+  final int bigHeight;
+  final String originUrl;
 
   String get insertTag => '#(pic,$picId,$width,$height)';
 }

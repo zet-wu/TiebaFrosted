@@ -14,6 +14,9 @@ import 'data/settings.dart';
 import 'data/store.dart';
 import 'data/updater.dart';
 
+// 保留后台无头引擎入口，避免 Flutter AOT Release 构建把 vm:entry-point 裁掉。
+export 'background.dart' show frostedBackgroundMain;
+
 class _PrefsDeviceKv implements DeviceKvStore {
   _PrefsDeviceKv(this._prefs);
   final SharedPreferences _prefs;
@@ -78,6 +81,7 @@ Future<void> main() async {
       mediaSaver: mediaSaver,
       repo: repo,
       updater: updater,
+      autoConnectIm: true,
     ),
   );
 }

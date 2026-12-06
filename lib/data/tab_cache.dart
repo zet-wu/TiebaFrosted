@@ -196,21 +196,34 @@ class TabSnapshotCache {
 
   // ---- 动态：推荐 ----
 
-  Future<List<TiebaThread>?> readFeedRec(String accountKey) async {
+  Future<({List<TiebaThread> items, int savedAt})?> readFeedRecWithMeta(
+    String accountKey,
+  ) async {
     final json = await _readJson(accountKey, 'feed_rec');
     if (json == null) return null;
     final raw = json['items'];
     if (raw is! List) return null;
-    return [
-      for (final item in raw)
-        if (item is Map<String, dynamic>) _decodeThread(item),
-    ];
+    final savedAt = (json['savedAt'] as num?)?.toInt() ?? 0;
+    return (
+      items: [
+        for (final item in raw)
+          if (item is Map<String, dynamic>) _decodeThread(item),
+      ],
+      savedAt: savedAt,
+    );
   }
 
-  Future<void> saveFeedRec(String accountKey, List<TiebaThread> threads) =>
-      _writeJson(accountKey, 'feed_rec', {
-        'items': [for (final t in threads.take(60)) _encodeThread(t)],
-      });
+  Future<List<TiebaThread>?> readFeedRec(String accountKey) async =>
+      (await readFeedRecWithMeta(accountKey))?.items;
+
+  Future<void> saveFeedRec(
+    String accountKey,
+    List<TiebaThread> threads, {
+    int? savedAtMs,
+  }) => _writeJson(accountKey, 'feed_rec', {
+    'savedAt': savedAtMs ?? DateTime.now().millisecondsSinceEpoch,
+    'items': [for (final t in threads.take(60)) _encodeThread(t)],
+  });
 
   // ---- 动态：关注 ----
 

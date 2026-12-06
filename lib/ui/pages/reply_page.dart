@@ -173,9 +173,7 @@ class _ReplyPageState extends State<ReplyPage> {
 
       for (var i = 0; i < _images.length; i++) {
         if (mounted) {
-          setState(
-            () => _statusText = '上传图片 ${i + 1}/${_images.length}...',
-          );
+          setState(() => _statusText = '上传图片 ${i + 1}/${_images.length}...');
         }
         final size = await _imageSize(_images[i]);
         final uploaded = await repo.uploadImage(
@@ -244,8 +242,8 @@ class _ReplyPageState extends State<ReplyPage> {
     final pageTitle = isThread
         ? '发帖到 ${widget.forumName}吧'
         : (widget.replyUserName != null && widget.replyUserName!.isNotEmpty
-            ? '回复 ${widget.replyUserName}'
-            : '回复帖子');
+              ? '回复 ${widget.replyUserName}'
+              : '回复帖子');
     final bottom = MediaQuery.paddingOf(context).bottom;
 
     return FrostedPage(
@@ -319,33 +317,44 @@ class _ReplyPageState extends State<ReplyPage> {
                     height: 220 + bottom,
                     color: SurfaceLevel.card.colorOf(scheme),
                     padding: EdgeInsets.fromLTRB(12, 10, 12, bottom + 10),
-                    child: GridView.builder(
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 7,
-                            mainAxisSpacing: 8,
-                            crossAxisSpacing: 8,
-                          ),
-                      itemCount: TiebaEmoticons.all.length,
-                      itemBuilder: (context, idx) {
-                        final emo = TiebaEmoticons.all[idx];
-                        return PressScale(
-                          scale: 0.9,
-                          child: FrostedTapSurface(
-                            onPressed: () => _insertEmoji(emo),
-                            radius: AppCorner.sm,
-                            child: Center(
-                              child: RemoteImage(
-                                url: emo.imageUrl,
-                                width: 28,
-                                height: 28,
-                                cacheWidth: 160,
-                                fit: BoxFit.contain,
-                                transparentPlaceholder: true,
-                                fadeIn: false,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        // 列数跟着面板宽度走：手机上仍是 7 列，宽屏上摊开，
+                        // 不会把表情拉成一排大方块。
+                        final columns = gridColumnsFor(
+                          constraints.maxWidth,
+                          minTile: 44,
+                          max: 10,
+                        );
+                        return GridView.builder(
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: columns,
+                                mainAxisSpacing: 8,
+                                crossAxisSpacing: 8,
                               ),
-                            ),
-                          ),
+                          itemCount: TiebaEmoticons.all.length,
+                          itemBuilder: (context, idx) {
+                            final emo = TiebaEmoticons.all[idx];
+                            return PressScale(
+                              scale: 0.9,
+                              child: FrostedTapSurface(
+                                onPressed: () => _insertEmoji(emo),
+                                radius: AppCorner.sm,
+                                child: Center(
+                                  child: RemoteImage(
+                                    url: emo.imageUrl,
+                                    width: 28,
+                                    height: 28,
+                                    cacheWidth: 160,
+                                    fit: BoxFit.contain,
+                                    transparentPlaceholder: true,
+                                    fadeIn: false,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
                         );
                       },
                     ),

@@ -100,7 +100,7 @@ class SettingsCustomPage extends StatelessWidget {
                   const SizedBox(height: 10),
                   Text(
                     settings.commentStyle == CommentStyle.merged
-                        ? '主楼仍是一张卡片；回复区铺在页面底色上，头像、昵称、正文、时间与发帖所在地一眼看完，楼中楼收进底部圆角条。'
+                        ? '主楼仍是一张卡片；回复区铺在页面底色上，头像、昵称、正文、时间与发帖所在地一眼看完，楼中楼预览直接展现在楼层下方。'
                         : '每条楼层独立成卡片，楼中楼预览、点赞与回复按钮都收在卡片里。',
                     style: AppTextStyle.caption1
                         .of(context)

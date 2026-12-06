@@ -5,6 +5,8 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'data/im_center.dart';
+import 'data/im_socket.dart';
 import 'data/local_db.dart';
 import 'data/media_saver.dart';
 import 'data/notice_center.dart';
@@ -41,6 +43,8 @@ class TiebaFrostedApp extends StatefulWidget {
     required this.mediaSaver,
     required this.repo,
     required this.updater,
+    this.autoConnectIm = false,
+    this.imWsConnector,
   });
 
   final FrostedSettings settings;
@@ -49,6 +53,10 @@ class TiebaFrostedApp extends StatefulWidget {
   final MediaSaver mediaSaver;
   final TiebaRepo repo;
   final FrostedUpdater updater;
+
+  /// 冷启动时是否自动建立私信 WebSocket 长连接（生产入口 `main.dart` 开启，单测默认关闭以免外联）。
+  final bool autoConnectIm;
+  final ImWebSocketConnector? imWsConnector;
 
   @override
   State<TiebaFrostedApp> createState() => _TiebaFrostedAppState();
@@ -149,6 +157,17 @@ class _TiebaFrostedAppState extends State<TiebaFrostedApp> {
             repo: widget.repo,
             settings: widget.settings,
             store: widget.store,
+          ),
+        ),
+        // 本地私信中枢：WS 长连接、收件箱增量同步、SQLite 持久化与实时横幅。
+        ChangeNotifierProvider<ImCenter>(
+          create: (_) => ImCenter(
+            repo: widget.repo,
+            store: widget.store,
+            db: widget.db,
+            device: widget.repo.api.device,
+            wsConnector: widget.imWsConnector,
+            autoConnect: widget.autoConnectIm,
           ),
         ),
         ChangeNotifierProvider<ChromeController>(

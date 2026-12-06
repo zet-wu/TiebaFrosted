@@ -117,14 +117,14 @@ class _MePageState extends State<MePage> {
         : accPortrait;
     final uid = int.tryParse(accUid) ?? user?.id ?? 0;
     final topInset = MediaQuery.paddingOf(context).top;
-    final dockInset = NavigationDock.insetOf(context);
+    final dockInset = shellBottomInset(context);
 
     return PrismScaffold(
       bar: const ZeroAppBar(),
       body: ChromeScrollListener(
         onHiddenChanged: chrome.setHidden,
         enabled: context.select<FrostedSettings, bool>(
-          (s) => s.autoHideBars,
+          (s) => s.topBarHidesOnScroll,
         ),
         child: FrostedRefresh(
           topInset: topInset + 12,
@@ -265,9 +265,7 @@ class _MePageState extends State<MePage> {
                                   size: 19,
                                 ),
                                 title: const Text('多账号管理'),
-                                subtitle: Text(
-                                  '已保存 $accountsCount 个账号',
-                                ),
+                                subtitle: Text('已保存 $accountsCount 个账号'),
                                 trailing: const GlyphIcon(
                                   Glyphs.chevronForward,
                                   size: 16,
@@ -531,7 +529,7 @@ class _GuestMeView extends StatelessWidget {
       body: ChromeScrollListener(
         onHiddenChanged: chrome.setHidden,
         enabled: context.select<FrostedSettings, bool>(
-          (s) => s.autoHideBars,
+          (s) => s.topBarHidesOnScroll,
         ),
         child: LayoutBuilder(
           builder: (context, viewport) => SingleChildScrollView(
@@ -542,7 +540,7 @@ class _GuestMeView extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsets.only(
                   top: context.appBarInset + 16,
-                  bottom: NavigationDock.insetOf(context) + 16,
+                  bottom: shellBottomInset(context) + 16,
                 ),
                 child: Center(
                   child: ConstrainedBox(

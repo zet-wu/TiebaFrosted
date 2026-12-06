@@ -20,7 +20,7 @@ import 'rich_text.dart';
 /// 帖子详情页单个楼层组件（支持楼主/吧务标签、富文本、楼中楼预览块、点赞 L2 动效与操作栏）。
 ///
 /// 评论区有「卡片」与「融合」两种排版：卡片给每层一张 FrostedCard，融合把楼层
-/// 直接铺在页面上（头像 + 正文 + 时间/发帖地 + 点赞一行到底，楼中楼收进底部圆角条）。
+/// 直接铺在页面上（头像 + 正文 + 时间/发帖地 + 点赞一行到底，楼中楼预览块紧跟下方）。
 class PostTile extends StatelessWidget {
   const PostTile({
     super.key,
@@ -228,12 +228,11 @@ class PostTile extends StatelessWidget {
             const SizedBox(height: 6),
           ],
           _buildContent(context, hideMedia: hideMedia, scheme: scheme),
-          if (!isFirstFloor &&
-              (post.subPosts.isNotEmpty || post.subPostNumber > 0)) ...[
+          if (!isFirstFloor && _subPostTotal > 0) ...[
             const SizedBox(height: 10),
             // 卡片内层的底色要取卡片这一层的下一级，所以取内层 context。
             Builder(
-              builder: (innerContext) => _buildCardSubPosts(
+              builder: (innerContext) => _buildSubPostsBlock(
                 innerContext,
                 scheme,
                 showUsername: showUsername,
@@ -286,7 +285,7 @@ class PostTile extends StatelessWidget {
   }
 
   /// 融合样式：没有卡片底、没有独立操作栏，楼层像官方客户端一样贴在页面底色上。
-  /// 字号与卡片样式回复区对齐（作者与回复正文 15pt，时间/赞 12pt，楼中楼横条 13pt），
+  /// 字号与卡片样式回复区对齐（作者与回复正文 15pt，时间/赞 12pt，楼中楼预览 15pt / 查看全部 13pt），
   /// 保持在主楼正文（17pt）之下。
   Widget _buildMerged(
     BuildContext context, {
@@ -299,8 +298,7 @@ class PostTile extends StatelessWidget {
       if (post.time > 0) formatTiebaDay(post.time),
       if (post.author.ipAddress.isNotEmpty) post.author.ipAddress,
     ]);
-    final showSubPosts =
-        !isFirstFloor && _subPostTotal > 0 && onSubPostsTap != null;
+    final showSubPosts = !isFirstFloor && _subPostTotal > 0;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -396,7 +394,11 @@ class PostTile extends StatelessWidget {
                   ),
                   if (showSubPosts) ...[
                     const SizedBox(height: 8),
-                    _buildMergedSubPosts(context, scheme),
+                    _buildSubPostsBlock(
+                      context,
+                      scheme,
+                      showUsername: showUsername,
+                    ),
                   ],
                 ],
               ),
@@ -420,7 +422,7 @@ class PostTile extends StatelessWidget {
               HapticFeedback.selectionClick();
               onCopyTap!();
             },
-      child: TiebaRichContent(
+      child: CollapsibleRichContent(
         nodes: post.content,
         hideMedia: hideMedia,
         style: context
@@ -437,7 +439,8 @@ class PostTile extends StatelessWidget {
     );
   }
 
-  Widget _buildCardSubPosts(
+  /// 楼中楼预览块：卡片与融合样式共用，底色按当前 [SurfaceScope] 自动抬升一级。
+  Widget _buildSubPostsBlock(
     BuildContext context,
     ColorScheme scheme, {
     required bool showUsername,
@@ -465,11 +468,11 @@ class PostTile extends StatelessWidget {
                     showUsername: showUsername,
                   ),
                 ],
-                if (post.subPostNumber > post.subPosts.length ||
+                if (_subPostTotal > post.subPosts.length ||
                     post.subPosts.isEmpty) ...[
                   if (post.subPosts.isNotEmpty) const SizedBox(height: 6),
                   Text(
-                    '查看全部 ${post.subPostNumber} 条回复',
+                    '查看全部 $_subPostTotal 条回复',
                     style: AppTextStyle.footnote
                         .of(context)
                         .copyWith(
@@ -594,26 +597,6 @@ class PostTile extends StatelessWidget {
                   ),
                 ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMergedSubPosts(BuildContext context, ColorScheme scheme) {
-    return FrostedTapSurface(
-      onPressed: onSubPostsTap,
-      radius: AppCorner.md,
-      fill: context.surfaceLevel.next.colorOf(scheme),
-      child: SizedBox(
-        width: double.infinity,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          child: Text(
-            '查看全部 $_subPostTotal 条回复',
-            style: AppTextStyle.footnote
-                .of(context)
-                .copyWith(color: scheme.primary, fontWeight: FontWeight.w600),
           ),
         ),
       ),

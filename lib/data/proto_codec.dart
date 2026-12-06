@@ -998,11 +998,16 @@ abstract final class TiebaProtoCodec {
 
   /// 用户帖子 / 回复列表。
   ///
-  /// [shape] 用来试不同的请求形状——「回复」列表在不同账号上对
-  /// `stoken` / `is_view_card` 的判定不一致（见 [TiebaApi.userPosts]）：
-  /// - 0：默认（不带 stoken，带 is_thread / subtype / is_view_card / q_type）
-  /// - 1：与 TiebaLite 一致（带 stoken，其余同 0）
-  /// - 2：与 aiotieba 一致（只带 uid / need_content / pn / rn）
+  /// 百度服务端对 `/c/u/feed/userpost` 的「回复」列表（`is_thread=0`）按
+  /// `CommonRequest._client_version` 做了版本拦截：`>= 9.0.0.0` 查询他人
+  /// 回复时会一律返回 `hide_post=1` 与空列表；`<= 8.x`（如 TiebaLite 旧版
+  /// 所用的 `7.2.0.0`）则按对方真实隐私设置返回。主题帖（`is_thread=1`）仍
+  /// 保持 V12，避免旧版在部分账号上被 `hide_post` 挡掉。
+  ///
+  /// [shape] 控制「回复」列表的 Protobuf 编码形态（见 [TiebaApi.userPostsPage]）：
+  /// - 0：默认——主题帖走 V12 + stoken；回复走旧版 `7.2.0.0` 且不带 stoken
+  /// - 1：V12 + stoken（与 TiebaLite 新版一致，供本人回复兜底）
+  /// - 2：V12 极简（与 aiotieba 一致，只带 uid / need_content / pn / rn）
   static Uint8List encodeUserPostRequest({
     required TiebaDevice device,
     required int uid,
@@ -1014,6 +1019,10 @@ abstract final class TiebaProtoCodec {
     String zid = '',
     int shape = 0,
   }) {
+    final useLegacyReply = !isThread && shape == 0;
+    final clientVersion = useLegacyReply
+        ? TiebaClientVersion.mini
+        : TiebaClientVersion.v12;
     final w = ProtoWriter();
     w.writeInt64(1, uid);
     w.writeUint32(2, 20); // rn
@@ -1027,7 +1036,7 @@ abstract final class TiebaProtoCodec {
       27,
       encodeCommonRequest(
         device: device,
-        clientVersion: TiebaClientVersion.v12,
+        clientVersion: clientVersion,
         bduss: bduss,
         // 「回复」列表带 stoken 有时会被服务端当成「视频」页签、只回空列表，
         // 帖子列表则相反，必须带 stoken 才是本人的帖。
@@ -1047,18 +1056,26 @@ abstract final class TiebaProtoCodec {
     return _wrapRequestData(w.toBytes());
   }
 
-  static List<UserPostItem> decodeUserPostResponse(Uint8List rawBytes) {
+  static UserPostPageResult decodeUserPostPageResponse(Uint8List rawBytes) {
     final data = unwrapResponse(rawBytes);
     final list = <UserPostItem>[];
+    bool hidePost = false;
     ProtoReader(data).forEachField((tag, wire, r) {
       if (tag == 1 && wire == WireType.lengthDelimited) {
         list.add(_decodePostInfoList(r.readSubReader()));
         return true;
       }
+      if (tag == 2) {
+        hidePost = r.readUint32() != 0;
+        return true;
+      }
       return false;
     });
-    return list;
+    return UserPostPageResult(items: list, hidePost: hidePost);
   }
+
+  static List<UserPostItem> decodeUserPostResponse(Uint8List rawBytes) =>
+      decodeUserPostPageResponse(rawBytes).items;
 
   static Uint8List encodeGetUserInfoRequest({
     required TiebaDevice device,
@@ -2755,7 +2772,9 @@ abstract final class TiebaProtoCodec {
     int replyNum = 0;
     int agreeNum = 0;
     final images = <RichImageNode>[];
-    final replyBuf = StringBuffer();
+    final replyImages = <RichImageNode>[];
+    final seenReplyImageUrls = <String>{};
+    final replies = <UserPostReply>[];
 
     r.forEachField((tag, wire, reader) {
       switch (tag) {
@@ -2781,23 +2800,63 @@ abstract final class TiebaProtoCodec {
           title = reader.readString();
           return true;
         case 8: // repeated PostInfoContent
+          final entryBuf = StringBuffer();
+          int entryTime = 0;
+          int entryPostId = 0;
+          bool entryIsSubPost = false;
           reader.readSubReader().forEachField((ct, cw, cr) {
             if (ct == 1) {
+              String segText = '';
+              String segSrc = '';
               cr.readSubReader().forEachField((at, aw, ar) {
                 if (at == 2) {
-                  replyBuf.write(ar.readString());
+                  segText = ar.readString();
+                  return true;
+                }
+                if (at == 4) {
+                  segSrc = ar.readString();
                   return true;
                 }
                 return false;
               });
+              if (segText.isNotEmpty) {
+                entryBuf.write(segText);
+              } else if (segSrc.isNotEmpty) {
+                entryBuf.write('[图片]');
+              }
+              if (segSrc.startsWith('http') &&
+                  replyImages.length < 3 &&
+                  seenReplyImageUrls.add(segSrc)) {
+                replyImages.add(RichImageNode(url: segSrc, originUrl: segSrc));
+              }
               return true;
             }
-            if (ct == 4 && postId == 0) {
-              postId = cr.readInt64();
+            if (ct == 2) {
+              entryTime = cr.readInt64();
+              return true;
+            }
+            if (ct == 3) {
+              entryIsSubPost = cr.readInt64() == 1;
+              return true;
+            }
+            if (ct == 4) {
+              entryPostId = cr.readInt64();
+              if (postId == 0) postId = entryPostId;
               return true;
             }
             return false;
           });
+          final entryText = entryBuf.toString().trim();
+          if (entryText.isNotEmpty || entryPostId > 0) {
+            replies.add(
+              UserPostReply(
+                postId: entryPostId,
+                text: entryText,
+                createTime: entryTime > 0 ? entryTime : createTime,
+                isSubPost: entryIsSubPost,
+              ),
+            );
+          }
           return true;
         case 10:
           userName = reader.readString();
@@ -2829,7 +2888,11 @@ abstract final class TiebaProtoCodec {
       }
     });
 
-    final summary = replyBuf.isNotEmpty ? replyBuf.toString().trim() : abs;
+    final replyTexts = [
+      for (final entry in replies)
+        if (entry.text.isNotEmpty) entry.text,
+    ];
+    final summary = replyTexts.isNotEmpty ? replyTexts.join('\n') : abs;
     return UserPostItem(
       forumId: forumId,
       threadId: threadId,
@@ -2845,8 +2908,38 @@ abstract final class TiebaProtoCodec {
       userPortrait: portrait,
       replyNum: replyNum,
       agreeNum: agreeNum,
-      images: images,
+      images: images.isNotEmpty ? images : replyImages,
+      replies: replies,
     );
+  }
+
+  /// 构造 `SetUserBlackReqIdl`（cmd=309697）：1=禁止，2=允许。
+  static Uint8List encodeSetUserBlackRequest({
+    required TiebaDevice device,
+    required String bduss,
+    required int targetUid,
+    bool blockFollow = false,
+    bool blockInteract = false,
+    bool blockChat = true,
+    String stoken = '',
+    String zid = '',
+  }) {
+    final common = encodeCommonRequest(
+      device: device,
+      clientVersion: TiebaClientVersion.v22,
+      bduss: bduss,
+      stoken: stoken,
+      zid: zid,
+    );
+    final data = ProtoWriter()
+      ..writeMessage(1, common)
+      ..writeInt64(2, targetUid)
+      ..writeSubMessage(3, (perm) {
+        perm.writeInt32(1, blockFollow ? 1 : 2);
+        perm.writeInt32(2, blockInteract ? 1 : 2);
+        perm.writeInt32(3, blockChat ? 1 : 2);
+      });
+    return _wrapRequestData(data.toBytes());
   }
 
   static String _firstNonEmpty(List<String> values) {

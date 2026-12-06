@@ -148,6 +148,45 @@ Rect _lensRect({
   return (pitch: closed, lens: lens, inset: (lens - closed) / 2);
 }
 
+/// The width the dock's bar takes across [width] for [count] destinations.
+///
+/// The bar keeps [_edgeMargin] clear at each end and, below
+/// [_fullWidthCount] destinations, stops widening once its items fit;
+/// from five up it fills the room it is given.
+double dockBarWidthFor(double width, int count) {
+  final available = math.max(0.0, width - _edgeMargin * 2);
+  if (count >= _fullWidthCount) {
+    return available;
+  }
+  return math.min(available, count * _maxItemExtent + _barPadding * 4);
+}
+
+/// Which destination a point in the dock's own box lands on, or -1 outside
+/// the bar.
+///
+/// Hosts add a double-tap or a long-press on top of the dock's own tap
+/// handling through this, instead of copying the bar's layout maths: a copy
+/// drifts as soon as the destination count or the margins change.
+int dockIndexAt(Offset local, int count, Size size) {
+  if (count <= 0) {
+    return -1;
+  }
+  final barWidth = dockBarWidthFor(size.width, count);
+  final barLeft = (size.width - barWidth) / 2;
+  if (local.dx < barLeft || local.dx >= barLeft + barWidth) {
+    return -1;
+  }
+  final span = barWidth - _barPadding * 2;
+  final layout = _dockLayout(span, count);
+  final itemWidth = count <= 1 ? span : layout.pitch;
+  final inset = count <= 1 ? 0.0 : layout.inset;
+  final x = local.dx - barLeft - _barPadding - inset;
+  if (x < 0) {
+    return -1;
+  }
+  return (x / itemWidth).floor().clamp(0, count - 1);
+}
+
 /// A value that springs toward a target the finger may move every frame.
 ///
 /// [AnimationController.animateWith] restarts its ticker, whose first frame
@@ -270,10 +309,8 @@ class NavigationDockGlassStyle {
       frost = 0,
       refraction = 1;
 
-  const NavigationDockGlassStyle.crystal({
-    this.frost = 0,
-    this.refraction = 1,
-  }) : preset = DockGlassPreset.crystal;
+  const NavigationDockGlassStyle.crystal({this.frost = 0, this.refraction = 1})
+    : preset = DockGlassPreset.crystal;
 
   final DockGlassPreset preset;
 

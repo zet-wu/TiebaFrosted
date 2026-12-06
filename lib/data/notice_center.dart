@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'models.dart';
+import 'native_channels.dart';
 import 'repo.dart';
 import 'settings.dart';
 import 'store.dart';
@@ -125,6 +126,7 @@ class NoticeCenter extends ChangeNotifier {
     _tuning = (
       settings.notifyReplies,
       settings.notifyAt,
+      settings.notifySystem,
       settings.notifyInterval,
     );
     settings.addListener(_onSettings);
@@ -156,10 +158,19 @@ class NoticeCenter extends ChangeNotifier {
   bool _foreground = true;
   String? _error;
   Timer? _timer;
-  (bool, bool, NotifyInterval)? _tuning;
+  (bool, bool, bool, NotifyInterval)? _tuning;
 
-  /// 拿到这一次的新通知（不含已经见过的）：界面据此弹一条横幅。
+  /// 拿到这一次的新通知（不含已经见过的）：前台界面据此弹应用内横幅。
   void Function(List<NoticeItem> fresh)? onHeadsUp;
+
+  /// 拿到这一次的新通知且开启了系统通知栏提醒时调用。
+  void Function(List<NoticeItem> fresh)? onSystemNotify;
+
+  /// 未读全部清空时调用，清掉系统通知栏里残留的通知卡片。
+  VoidCallback? onClearSystemNotices;
+
+  /// 同步 Android 原生后台周期通知检查（测试里可注入替换）。
+  Future<bool> Function(int intervalMinutes)? syncBackgroundSchedule;
 
   List<NoticeItem> get items => _items;
   bool get loading => _loading;
@@ -179,10 +190,12 @@ class NoticeCenter extends ChangeNotifier {
     settings.removeListener(_onSettings);
     store.removeListener(_onStore);
     onHeadsUp = null;
+    onSystemNotify = null;
+    onClearSystemNotices = null;
     super.dispose();
   }
 
-  /// 应用起来后调一次：恢复上次的未读并排下一次拉取。
+  /// 应用起来后调一次：恢复上次的未读并排下一次拉取（同时同步 Android 后台周期任务）。
   ///
   /// 冷启动不主动回源——主壳四个一级页面都靠本地快照瞬时恢复（见
   /// `tab_cache.dart`），通知也走同一条路：第一次拉取发生在定时器到点、回到
@@ -191,14 +204,33 @@ class NoticeCenter extends ChangeNotifier {
     if (_booted || _disposed) return;
     _booted = true;
     _schedule();
+    _syncNativeSchedule();
   }
 
-  /// 前后台切换：后台不排定时拉取，回到前台时补一次（把期间攒的一起提醒）。
+  /// 从磁盘重读通知状态（后台任务拉取过新通知后，前台恢复时立刻同步进来）。
+  Future<void> reloadFromStorage() async {
+    if (_disposed) return;
+    await store.reloadNoticeStateFromPrefs();
+    if (_disposed) return;
+    _restore();
+    notifyListeners();
+  }
+
+  /// 前后台切换：后台交由 Android JobScheduler 定时检查；回到前台时先同步后台结果，过期再补一次。
   void setForeground(bool value) {
     if (_foreground == value) return;
     _foreground = value;
     _schedule();
-    if (value && _booted && _isDue) unawaited(refresh());
+    if (value && _booted) {
+      unawaited(_onResume());
+    }
+  }
+
+  Future<void> _onResume() async {
+    await reloadFromStorage();
+    if (!_disposed && _foreground && _isDue) {
+      await refresh();
+    }
   }
 
   /// 手动 / 定时拉取。`announce` 为真时把新到的通知交给 [onHeadsUp]。
@@ -255,8 +287,13 @@ class NoticeCenter extends ChangeNotifier {
       _lastCheckedAt = DateTime.now().millisecondsSinceEpoch;
       _persist();
       notifyListeners();
-      if (announce && fresh.isNotEmpty && settings.notifyBanner) {
-        onHeadsUp?.call(fresh);
+      if (announce && fresh.isNotEmpty) {
+        if (settings.notifyBanner) {
+          onHeadsUp?.call(fresh);
+        }
+        if (settings.notifySystem) {
+          onSystemNotify?.call(fresh);
+        }
       }
     } finally {
       _loading = false;
@@ -269,6 +306,7 @@ class NoticeCenter extends ChangeNotifier {
     if (id.isEmpty || !_seen.add(id)) return false;
     _rememberSeen([id]);
     _persist();
+    if (unreadCount == 0) onClearSystemNotices?.call();
     notifyListeners();
     return true;
   }
@@ -282,6 +320,7 @@ class NoticeCenter extends ChangeNotifier {
     _seen.addAll(unread);
     _rememberSeen(unread);
     _persist();
+    onClearSystemNotices?.call();
     notifyListeners();
   }
 
@@ -363,11 +402,13 @@ class NoticeCenter extends ChangeNotifier {
     final tuning = (
       settings.notifyReplies,
       settings.notifyAt,
+      settings.notifySystem,
       settings.notifyInterval,
     );
     if (tuning == _tuning) return;
     _tuning = tuning;
     _schedule();
+    _syncNativeSchedule();
     if (store.isLoggedIn) unawaited(refresh(announce: false));
   }
 
@@ -383,8 +424,24 @@ class NoticeCenter extends ChangeNotifier {
     _lastCheckedAt = null;
     _restore();
     _schedule();
+    _syncNativeSchedule();
     notifyListeners();
     if (store.isLoggedIn) unawaited(refresh(announce: false));
+  }
+
+  int get effectiveBackgroundIntervalMinutes {
+    if (!store.isLoggedIn) return 0;
+    if (!settings.notifySystem) return 0;
+    if (!settings.notifyReplies && !settings.notifyAt) return 0;
+    return settings.notifyInterval.minutes;
+  }
+
+  void _syncNativeSchedule() {
+    if (_disposed) return;
+    final minutes = effectiveBackgroundIntervalMinutes;
+    final sync = syncBackgroundSchedule ??
+        ((m) => NativeChannels.syncNoticeCheckSchedule(intervalMinutes: m));
+    unawaited(sync(minutes));
   }
 
   /// 账号身份：uid 配上账号落盘时间，重新登录换了凭据也算一次变化。

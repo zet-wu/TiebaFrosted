@@ -8,7 +8,8 @@ double? aspectRatioOf(int width, int height) {
 }
 
 /// 长图判定：高宽比达到 2.2 的长条图，列表里再怎么等比也塞不进一屏。
-bool isLongImage(double? aspect) => aspect != null && aspect > 0 && 1 / aspect >= 2.2;
+bool isLongImage(double? aspect) =>
+    aspect != null && aspect > 0 && 1 / aspect >= 2.2;
 
 /// 列表里的单图预览尺寸：
 /// - 普通图按真实宽高比铺满可用宽度，不作裁切；
@@ -25,6 +26,25 @@ bool isLongImage(double? aspect) => aspect != null && aspect > 0 && 1 / aspect >
     return (width: maxWidth, height: maxHeight, cropped: true);
   }
   return (width: maxWidth, height: natural, cropped: false);
+}
+
+/// 帖子卡片里九宫格「单图」的尺寸。
+///
+/// 可用宽度不超过 320 时与改造前逐像素一致（宽 160..320、高 110..220，
+/// 在手机上就是 `0.78 × 可用宽度`）；平板把内容列放宽后单图跟着放大，
+/// 宽度上限由 [maxContentWidth] 给出，高度上限按放大倍数同比放宽，
+/// 免得一张竖图在宽列里占掉两屏。
+({double width, double height}) gridSingleImageSize({
+  required double availableWidth,
+  required double? aspect,
+  required double maxContentWidth,
+}) {
+  const baseCap = 320.0;
+  final cap = (maxContentWidth * 0.78).clamp(160.0, double.infinity);
+  final width = (availableWidth * 0.78).clamp(160.0, cap);
+  final heightCap = width > baseCap ? 220.0 * width / baseCap : 220.0;
+  final ratio = (aspect != null && aspect > 0) ? aspect : 16 / 10;
+  return (width: width, height: (width / ratio).clamp(110.0, heightCap));
 }
 
 /// 查看器里长图的初始放大倍率：把 contain 后那条窄图撑满画布宽度，

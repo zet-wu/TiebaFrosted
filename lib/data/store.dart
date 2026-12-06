@@ -337,4 +337,10 @@ class FrostedStore extends ChangeNotifier {
     _noticeStateCache[uid] = map;
     prefs.setString('notice_state_$uid', jsonEncode(map));
   }
+
+  /// 后台通知检查落盘后重读磁盘，清掉内存旧缓存。
+  Future<void> reloadNoticeStateFromPrefs() async {
+    await prefs.reload();
+    _noticeStateCache.clear();
+  }
 }

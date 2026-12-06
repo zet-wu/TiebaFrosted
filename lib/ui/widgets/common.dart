@@ -298,17 +298,14 @@ Future<T?> showFrostedChoices<T>(
                                       : FontWeight.w400,
                                 ),
                           ),
-                          if (c.subtitle != null &&
-                              c.subtitle!.isNotEmpty) ...[
+                          if (c.subtitle != null && c.subtitle!.isNotEmpty) ...[
                             const SizedBox(height: 2),
                             Text(
                               c.subtitle!,
                               style: AppTextStyle.caption1
                                   .of(context)
                                   .copyWith(
-                                    color: context
-                                        .colorScheme
-                                        .onSurfaceVariant,
+                                    color: context.colorScheme.onSurfaceVariant,
                                   ),
                             ),
                           ],
@@ -390,7 +387,9 @@ class _FrostedSlideHiddenState extends State<FrostedSlideHidden> {
     super.didUpdateWidget(oldWidget);
     if (!widget.hidden && _offstage) {
       _offstage = false;
-    } else if (widget.hidden && widget.duration == Duration.zero && !_offstage) {
+    } else if (widget.hidden &&
+        widget.duration == Duration.zero &&
+        !_offstage) {
       _offstage = true;
     }
   }
@@ -550,8 +549,7 @@ class _ChromeScrollListenerState extends State<ChromeScrollListener> {
         _scrollAccum = 0;
         return false;
       }
-      if ((delta > 0 && _scrollAccum < 0) ||
-          (delta < 0 && _scrollAccum > 0)) {
+      if ((delta > 0 && _scrollAccum < 0) || (delta < 0 && _scrollAccum > 0)) {
         _scrollAccum = 0;
       }
       _scrollAccum += delta;
@@ -618,29 +616,6 @@ class FrostedPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final listenable = hiddenListenable;
-    final rawFoot = foot;
-    final effectiveFoot = rawFoot == null || listenable == null
-        ? rawFoot
-        : ValueListenableBuilder<bool>(
-            valueListenable: listenable,
-            child: rawFoot,
-            builder: (context, isHidden, child) {
-              final disabled = context.disableAnimations;
-              return IgnorePointer(
-                ignoring: isHidden,
-                child: FrostedSlideHidden(
-                  hidden: isHidden,
-                  offset: const Offset(0, 1),
-                  duration: disabled
-                      ? Duration.zero
-                      : const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  child: child!,
-                ),
-              );
-            },
-          );
     return PrismScaffold(
       resizeToAvoidBottomInset: resizeToAvoidBottomInset,
       bar: FrostedAppBar(
@@ -657,11 +632,13 @@ class FrostedPage extends StatelessWidget {
         actions: actions,
         centerTitle: centerTitle,
         hidden: hidden,
-        hiddenListenable: listenable,
+        hiddenListenable: hiddenListenable,
       ),
       body: body,
-      foot: effectiveFoot,
-      footHidden: listenable != null ? false : footHidden,
+      // [hiddenListenable] 只收顶栏：底栏常驻，滚动时不让它滑走
+      // （帖子详情页的回复入口、吧内排序都在底栏上）。
+      foot: foot,
+      footHidden: footHidden,
       footActions: footActions,
     );
   }
@@ -684,8 +661,12 @@ class FrostedBackButton extends StatelessWidget {
 
 double pageTopInset(BuildContext context) => context.appBarInset + 8;
 
-double pageBottomInset(BuildContext context) =>
-    NavigationDock.insetOf(context) + 24;
+/// 底部导航占掉的高度：手机是悬浮底栏，平板是左侧侧栏（底部只剩手势条）。
+double shellBottomInset(BuildContext context) => context.usesNavigationRail
+    ? MediaQuery.paddingOf(context).bottom
+    : NavigationDock.insetOf(context);
+
+double pageBottomInset(BuildContext context) => shellBottomInset(context) + 24;
 
 /// 遵循 SurfaceLevel 递增规则的超椭圆卡片。
 class FrostedCard extends StatelessWidget {
@@ -764,6 +745,7 @@ class FrostedTag extends StatelessWidget {
     final text = Text(
       label,
       maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       style: AppTextStyle.caption2
           .of(context)
           .copyWith(color: fg, fontWeight: FontWeight.w600),
@@ -776,7 +758,8 @@ class FrostedTag extends StatelessWidget {
           : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                text,
+                // 被放进 Flexible 压缩时要能收缩，否则带图标的标签会顶出边界。
+                Flexible(child: text),
                 const SizedBox(width: 2),
                 GlyphIcon(icon!, size: 10, color: fg),
               ],
@@ -835,10 +818,7 @@ class FrostedEmpty extends StatelessWidget {
                     .copyWith(color: context.colorScheme.onSurfaceVariant),
               ),
             ],
-            if (action != null) ...[
-              const SizedBox(height: 16),
-              action!,
-            ],
+            if (action != null) ...[const SizedBox(height: 16), action!],
           ],
         ),
       ),

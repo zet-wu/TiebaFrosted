@@ -96,3 +96,50 @@ Future<WriteWarningChoice> showWriteWarning(
   }
   return WriteWarningChoice.official;
 }
+
+/// 发私信前的风险提示（与 [showWriteWarning] 同款，关掉设置里的开关后直接放行）。
+Future<WriteWarningChoice> showPrivateMessageWarning(
+  BuildContext context, {
+  int peerUid = 0,
+}) async {
+  if (!context.read<FrostedSettings>().privateMessageWarning) {
+    return WriteWarningChoice.stay;
+  }
+  final picked = await showFloatingDialog<WriteWarningChoice>(
+    context: context,
+    child: AlertDialog(
+      title: '建议使用官方途径发私信',
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(WriteWarningChoice.cancel),
+          child: const Text('取消'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(WriteWarningChoice.stay),
+          child: const Text('继续发私信'),
+        ),
+        TextButton(
+          onPressed: () =>
+              Navigator.of(context).pop(WriteWarningChoice.official),
+          child: const Text('用官方客户端'),
+        ),
+      ],
+      child: Text(
+        '使用本 App 发私信可能会遇到发送失败、消息丢失、触发限制等问题，'
+        '甚至导致私信功能或账号被限制。\n'
+        '建议你通过官方途径发私信。',
+        style: AppTextStyle.subheadline.of(context).copyWith(
+          color: context.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    ),
+  );
+  if (picked != WriteWarningChoice.official || !context.mounted) {
+    return picked ?? WriteWarningChoice.cancel;
+  }
+  final opened = await NativeChannels.openOfficialTieba('');
+  if (!opened && context.mounted) {
+    showFrostedToast(context, '未安装官方版客户端', level: BannerLevel.info);
+  }
+  return WriteWarningChoice.official;
+}

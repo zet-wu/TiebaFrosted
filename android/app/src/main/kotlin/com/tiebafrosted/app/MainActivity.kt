@@ -25,6 +25,7 @@ class MainActivity : FlutterActivity() {
     private val browserChannel = "frosted/browser"
     private val shareChannel = "frosted/share"
     private val officialChannel = "frosted/official"
+    private val schedulerChannel = "frosted/scheduler"
     private val deepLinkChannel = "frosted/deeplink"
     private val storageRequestCode = 0x4d46
 
@@ -177,6 +178,35 @@ class MainActivity : FlutterActivity() {
                     "open" -> {
                         val uri = call.argument<String>("uri").orEmpty()
                         result.success(openOfficialTieba(uri))
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, schedulerChannel)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "syncAutoSign" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        val hour = call.argument<Int>("hour") ?: 9
+                        val minute = call.argument<Int>("minute") ?: 0
+                        result.success(
+                            FrostedScheduleManager.syncAutoSign(
+                                applicationContext,
+                                enabled,
+                                hour,
+                                minute,
+                            )
+                        )
+                    }
+                    "syncNoticeCheck" -> {
+                        val minutes = call.argument<Int>("intervalMinutes") ?: 0
+                        result.success(
+                            FrostedScheduleManager.syncNoticeCheck(
+                                applicationContext,
+                                minutes,
+                            )
+                        )
                     }
                     else -> result.notImplemented()
                 }

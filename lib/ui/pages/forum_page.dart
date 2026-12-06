@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import '../../data/models.dart';
 import '../../data/repo.dart';
 import '../../data/settings.dart';
+import '../../data/store.dart';
 import '../chrome.dart';
 import '../routes.dart';
 import '../theme.dart';
@@ -431,19 +432,36 @@ class _ForumPageState extends State<ForumPage> {
   }
 
   Future<void> _showMoreMenu() async {
+    final store = context.read<FrostedStore>();
+    final forumName = _forum.name.isNotEmpty ? _forum.name : _forumName;
+    final pinned = store.isTopForum(forumName);
     final picked = await showFrostedChoices<String>(
       context,
-      title: '${_forum.name}吧',
-      choices: const [
-        FrostedChoice(value: 'detail', label: '吧资料'),
-        FrostedChoice(value: 'rule', label: '吧规'),
-        FrostedChoice(value: 'bawu', label: '吧务管理'),
-        FrostedChoice(value: 'search', label: '吧内搜索'),
-        FrostedChoice(value: 'compose', label: '发新帖'),
+      title: '$forumName吧',
+      choices: [
+        if (store.isLoggedIn)
+          FrostedChoice(
+            value: 'pin',
+            label: pinned ? '取消首页置顶' : '置顶到首页',
+            subtitle: pinned ? '从首页置顶贴吧移回关注列表' : '固定在首页最上方，随时直达',
+          ),
+        const FrostedChoice(value: 'detail', label: '吧资料'),
+        const FrostedChoice(value: 'rule', label: '吧规'),
+        const FrostedChoice(value: 'bawu', label: '吧务管理'),
+        const FrostedChoice(value: 'search', label: '吧内搜索'),
+        const FrostedChoice(value: 'compose', label: '发新帖'),
       ],
     );
     if (picked == null || !mounted) return;
     switch (picked) {
+      case 'pin':
+        await store.toggleTopForum(forumName);
+        if (mounted) {
+          showFrostedToast(
+            context,
+            pinned ? '已取消首页置顶 $forumName吧' : '已置顶 $forumName吧 到首页',
+          );
+        }
       case 'detail':
         if (_forum.id > 0) {
           await openForumDetail(

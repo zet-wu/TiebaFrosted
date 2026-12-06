@@ -70,19 +70,9 @@ class TiebaRepo {
 
   // ---- Feeds ----
 
-  Future<List<FollowedForum>> getFollowedForums() async {
+  Future<List<FollowedForum>> getFollowedForums({bool applyPins = true}) async {
     final list = await api.followedForums();
-    final tops = store.topForums;
-    // 接口用 sort_type=3 请求，服务端已按等级排好；本地只把置顶提到最前，
-    // 其余保持服务端顺序。接口不下发 cur_score（原版 LikeForum 也没有这个字段），
-    // 所以「按经验值排」在客户端无从实现。
-    final sorted = List<FollowedForum>.of(list)
-      ..sort((a, b) {
-        final at = tops.contains(a.forumName) ? 0 : 1;
-        final bt = tops.contains(b.forumName) ? 0 : 1;
-        return at.compareTo(bt);
-      });
-    return sorted;
+    return sortFollowedForums(list, applyPins ? store.topForums : const {});
   }
 
   Future<List<TiebaThread>> getPersonalized({
@@ -764,6 +754,12 @@ class TiebaRepo {
     page: page,
   );
 
+  Future<UserPostPageResult> getUserPostsPage({
+    required int uid,
+    int page = 1,
+    bool isThread = true,
+  }) => api.userPostsPage(uid: uid, page: page, isThread: isThread);
+
   Future<List<UserPostItem>> getUserPosts({
     required int uid,
     int page = 1,
@@ -794,6 +790,17 @@ class TiebaRepo {
       tbsOverride: tbs,
     ),
     tbsOverride: tbsOverride,
+  );
+
+  /// 禁止或恢复某用户向自己发私信（调用官方 `setUserBlack` cmd=309697）。
+  Future<void> setUserChatBlocked({
+    required int targetUid,
+    required bool blocked,
+  }) => _write(
+    (_) => api.setUserBlack(
+      targetUid: targetUid,
+      blockChat: blocked,
+    ),
   );
 
   Future<void> modifyProfile({

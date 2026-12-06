@@ -40,16 +40,35 @@ void main() {
 
     final avatar = tester.widget<RemoteImage>(find.byType(RemoteImage));
     expect(avatar.url, contains('forum_avatar'));
-    expect(avatar.width, 26);
-    expect(avatar.height, 26);
+    // 双排的卡片是同一套版式、尺寸小一号：头像 28。
+    expect(avatar.width, 28);
+    expect(avatar.height, 28);
     expect(find.text('口袋妖怪吧'), findsOneWidget);
+  });
+
+  testWidgets('双排卡片同样把等级头衔写进徽章', (tester) async {
+    await tester.pumpWidget(
+      await _host(
+        const ForumCard(
+          name: '某科学的超电磁炮',
+          levelId: 14,
+          levelName: '一方通行',
+          compact: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(_tag(tester).label, 'Lv.14 一方通行');
+    // 吧名与徽章分两行：吧名在上，徽章在下。
+    final name = tester.getRect(find.text('某科学的超电磁炮吧'));
+    final tag = tester.getRect(find.byType(FrostedTag));
+    expect(tag.top, greaterThan(name.top));
   });
 
   testWidgets('没签到的等级徽章用主题色、不带对勾', (tester) async {
     await tester.pumpWidget(
-      await _host(
-        const ForumCard(name: '口袋妖怪', levelId: 14, compact: true),
-      ),
+      await _host(const ForumCard(name: '口袋妖怪', levelId: 14, compact: true)),
     );
     await tester.pumpAndSettle();
 

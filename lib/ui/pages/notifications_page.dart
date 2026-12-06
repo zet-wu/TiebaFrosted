@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../data/im_center.dart';
 import '../../data/models.dart';
 import '../../data/notice_center.dart';
 import '../../data/repo.dart';
@@ -18,10 +20,12 @@ import '../widgets/glyphs.dart';
 import '../widgets/notice_card.dart';
 import '../widgets/refresh.dart';
 import '../widgets/segmented_capsule.dart';
+import 'private_message_list.dart';
 
-/// 消息通知中心：回复我的 / @我的。
+/// 消息中心：回复我 / @提到 / 私信。
 ///
-/// 两个分栏各自保活并接入本地快照缓存，首次切换不重载，支持下拉与底栏双击回顶刷新。
+/// 三个分栏各自保活，回复与 @提到接入本地快照缓存，私信直连本地 IM 中枢；
+/// 首次切换不重载，支持下拉与底栏双击回顶刷新。
 class NotificationsPage extends StatefulWidget {
   const NotificationsPage({super.key});
 
@@ -45,9 +49,10 @@ class _NotifyTabState {
 
 class _NotificationsPageState extends State<NotificationsPage> {
   final List<_NotifyTabState> _states = [_NotifyTabState(), _NotifyTabState()];
+  final ScrollController _dmScroll = ScrollController();
   ChromeController? _chrome;
   int _lastNotifyRefresh = 0;
-  int _tab = 0; // 0=回复我的, 1=@我的
+  int _tab = 0; // 0=回复我的, 1=@我的, 2=私信
 
   String get _accountKey => context.read<FrostedStore>().activeUid ?? 'guest';
 
@@ -73,6 +78,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
     for (final s in _states) {
       s.dispose();
     }
+    _dmScroll.dispose();
     super.dispose();
   }
 
@@ -81,7 +87,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
     final count = context.read<ChromeController>().notificationsRefreshCount;
     if (count == _lastNotifyRefresh) return;
     _lastNotifyRefresh = count;
-    final scroll = _states[_tab].scroll;
+    final scroll = _tab == 2 ? _dmScroll : _states[_tab].scroll;
     if (scroll.hasClients && scroll.offset > 0) {
       scroll.animateTo(
         0,
@@ -89,7 +95,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
         curve: Curves.easeOutCubic,
       );
     }
-    unawaited(_load(_tab, refresh: true));
+    if (_tab == 2) {
+      unawaited(context.read<ImCenter>().syncNow(announce: false));
+    } else {
+      unawaited(_load(_tab, refresh: true));
+    }
   }
 
   void _onScroll(int tab) {
@@ -196,7 +206,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
     if (next == _tab) return;
     setState(() => _tab = next);
     context.read<ChromeController>().setHidden(false);
-    if (!_states[next].loadedOnce && context.read<FrostedStore>().isLoggedIn) {
+    if (!context.read<FrostedStore>().isLoggedIn) return;
+    if (next == 2) {
+      unawaited(context.read<ImCenter>().ensureConnected(syncAfterConnect: true));
+    } else if (!_states[next].loadedOnce) {
       unawaited(_restoreOrLoad(next));
     }
   }
@@ -286,37 +299,61 @@ class _NotificationsPageState extends State<NotificationsPage> {
   Widget build(BuildContext context) {
     final chrome = context.read<ChromeController>();
     final isLoggedIn = context.select<FrostedStore, bool>((s) => s.isLoggedIn);
+    final unreadDm = context.select<ImCenter, int>((c) => c.totalUnreadCount);
     final top = pageTopInset(context);
     final bottom = pageBottomInset(context);
+    final dmLabel = unreadDm > 0
+        ? '私信 ${unreadDm > 99 ? "99+" : unreadDm}'
+        : '私信';
 
     return PrismScaffold(
       bar: FrostedAppBar(
         bindChrome: true,
         title: SizedBox(
-          width: 176,
+          width: 244,
           child: FrostedSegmentedControl<int>(
             value: _tab,
             onChanged: _switchTab,
-            segments: const [
-              (0, '回复我'),
-              (1, '@提到'),
-            ],
+            segments: [(0, '回复我'), (1, '@提到'), (2, dmLabel)],
           ),
         ),
+        actions: _tab == 2 && isLoggedIn
+            ? [
+                IconButton(
+                  onPressed: () =>
+                      unawaited(showNewPrivateMessagePicker(context)),
+                  tooltip: '发起私信',
+                  icon: const GlyphIcon(FrostedGlyphs.add, size: 22),
+                ),
+                IconButton(
+                  onPressed: () => unawaited(openPrivateMessagesWeb(context)),
+                  tooltip: '网页版私信',
+                  icon: const GlyphIcon(FrostedGlyphs.openExternal, size: 19),
+                ),
+              ]
+            : const [],
       ),
       body: ChromeScrollListener(
         onHiddenChanged: chrome.setHidden,
         enabled: context.select<FrostedSettings, bool>(
-          (s) => s.autoHideBars,
+          (s) => s.topBarHidesOnScroll,
         ),
         child: FrostedRefresh(
           topInset: top,
-          onRefresh: () => _load(_tab, refresh: true),
+          onRefresh: () => _tab == 2
+              ? context.read<ImCenter>().syncNow(announce: false)
+              : _load(_tab, refresh: true),
           child: IndexedStack(
             index: _tab,
             children: [
               _buildTab(context, 0, isLoggedIn, top, bottom),
               _buildTab(context, 1, isLoggedIn, top, bottom),
+              PrivateMessageListView(
+                scrollController: _dmScroll,
+                isLoggedIn: isLoggedIn,
+                topInset: top,
+                bottomInset: bottom,
+              ),
             ],
           ),
         ),

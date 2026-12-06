@@ -51,19 +51,19 @@
       <div>
         <p class="badge">
           <span class="dot" aria-hidden="true"></span>
-          最新版本 <strong>v1.3.2</strong> · build 21
+          最新版本 <strong>v1.4.0</strong> · build 23
         </p>
         <h1>贴吧客户端，<br><span>液态玻璃与跟手手感</span>。</h1>
         <p class="hero-lead">
           TiebaFrosted 是 TiebaLite 的 Flutter 重写版，界面换成 FlClash 的
           <code>prism_ui</code> 设计语言：液态玻璃底栏、超椭圆圆角、四级表面层级、
-          Dynamic Type 排版。数据接口与容错规则逐项照搬 Kotlin 版。
+          Dynamic Type 排版。现已支持平板侧栏双栏布局与实验性原生私信（含图文与已读），
           开源、无广告，所有凭据只保存在本机。
         </p>
         <div class="hero-actions">
           <a class="btn btn--primary" href="https://github.com/ashshay/TiebaFrosted/releases/latest">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg>
-            下载 v1.3.2
+            下载 v1.4.0
           </a>
           <a class="btn btn--ghost" href="https://github.com/ashshay/TiebaFrosted">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 .5C5.73.5.99 5.24.99 11.5c0 4.86 3.15 8.98 7.52 10.44.55.1.75-.24.75-.53v-1.86c-3.06.67-3.7-1.47-3.7-1.47-.5-1.27-1.23-1.61-1.23-1.61-1-.68.08-.67.08-.67 1.11.08 1.7 1.14 1.7 1.14.99 1.69 2.6 1.2 3.23.92.1-.72.39-1.2.7-1.48-2.44-.28-5.01-1.22-5.01-5.45 0-1.2.43-2.19 1.14-2.96-.12-.28-.5-1.4.1-2.92 0 0 .93-.3 3.05 1.13a10.5 10.5 0 0 1 2.77-.37c.94 0 1.89.13 2.78.37 2.11-1.43 3.04-1.13 3.04-1.13.6 1.52.22 2.64.11 2.92.71.77 1.14 1.76 1.14 2.96 0 4.24-2.58 5.17-5.03 5.44.4.34.75 1.01.75 2.04v3.02c0 .3.2.64.76.53a11.01 11.01 0 0 0 7.51-10.44C23.01 5.24 18.27.5 12 .5Z"/></svg>
@@ -77,7 +77,7 @@
           </li>
           <li>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M9 9h6v6H9z"/></svg>
-            arm64 + armv7 + x86_64 · 58.3 MB
+            arm64 + armv7 + x86_64 · 59.7 MB
           </li>
           <li>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 4 6.5V12c0 4.4 3.2 7.9 8 9 4.8-1.1 8-4.6 8-9V6.5L12 3Z"/></svg>
@@ -100,59 +100,66 @@
       <div class="features">
         <article class="feature">
           <h3>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2" y="4" width="20" height="16" rx="2.5"/><path d="M9 4v16"/></svg>
+            平板双栏模式
+          </h3>
+          <p>大屏与折叠屏自动切到左侧可展开导航栏 + 左右主从双栏，左边刷列表、右边直接看吧/看帖/聊私信。</p>
+        </article>
+        <article class="feature">
+          <h3>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/></svg>
+            本地私信（实验性）
+          </h3>
+          <p>告别网页版，直连贴吧 IM 实时收发文字、表情与图片，支持双向已读、本地落库离线回看与发信风险开关。</p>
+        </article>
+        <article class="feature">
+          <h3>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
             关注贴吧
           </h3>
-          <p>网格与单列两种排列可切换，长按置顶。顺序跟随服务端按等级排序的结果。</p>
+          <p>头像 + 吧名 + 等级头衔与签到徽章，网格与单列双排列切换，支持置顶分组与稳定等级排序。</p>
         </article>
         <article class="feature">
           <h3>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
             动态三段
           </h3>
-          <p>推荐 / 关注 / 热榜，顶栏胶囊切换。双击底栏「动态」刷新当前流并回到顶部。</p>
+          <p>推荐 / 关注 / 热榜，顶栏胶囊切换，支持可选定时自动刷新；双击底栏「动态」即刻回顶刷新。</p>
         </article>
         <article class="feature">
           <h3>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            帖子详情
+            帖子与楼中楼
           </h3>
-          <p>主楼 + 楼层 + 楼中楼，正序 / 倒序 / 热门。倒序从最后一页进入，直接看最新回复。</p>
+          <p>卡片 / 融合双样式评论区均支持楼中楼预览，正序 / 倒序 / 热门直达评论顶部，超长楼层智能折叠。</p>
         </article>
         <article class="feature">
           <h3>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg>
-            一键全签
+            一键全签与通知
           </h3>
-          <p>点一下直接全签，进度与结果落在通知栏。设置里保留逐吧日志与定时签到。</p>
-        </article>
-        <article class="feature">
-          <h3>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
-            液态玻璃
-          </h3>
-          <p>底栏与顶栏的玻璃质感，三档可调（关 / 标准 / 极致）。滚动时顶栏底栏自动隐藏。</p>
+          <p>支持一键全签与后台每日定时签到，回复、@提到与新私信均可推送 Android 系统通知直达详情。</p>
         </article>
         <article class="feature">
           <h3>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg>
-            外观
+            液态玻璃与外观
           </h3>
-          <p>深浅色 / 跟随系统，四档配色风格，Android 12+ Monet 壁纸取色，自适应图标。</p>
+          <p>底栏三档液态玻璃与自定义磨砂/折射，深浅色、四档配色、Monet 动态取色与分类字号字重调节。</p>
         </article>
         <article class="feature">
           <h3>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg>
             多账号
           </h3>
-          <p>网页登录 / 粘贴 Cookie / 游客模式。长按底栏「我的」快速切号。</p>
+          <p>网页登录 / 粘贴 Cookie / 游客模式，长按底栏「我的」快速切号，会话与本地私信按账号独立隔离。</p>
         </article>
         <article class="feature">
           <h3>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 4 6.5V12c0 4.4 3.2 7.9 8 9 4.8-1.1 8-4.6 8-9V6.5L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
-            屏蔽
+            屏蔽与防风控
           </h3>
-          <p>关键词、正则表达式、用户、吧，支持白名单优先级与屏蔽历史。</p>
+          <p>关键词、正则、用户、贴吧多维屏蔽与白名单；发贴、回贴、发私信均内置风险提示弹窗与独立开关。</p>
         </article>
       </div>
     </div>
@@ -162,12 +169,42 @@
     <div class="wrap">
       <div class="section-head">
         <h2>截图</h2>
-        <p>Android 14 · 1080×2400 · 真实接口数据。</p>
+        <p>Android 14 · 真实接口数据 · 平板双栏与手机竖屏双形态实拍。</p>
       </div>
+
+      <h3 class="shots-group-title">平板模式 <span>1920×1080 · 左侧导航栏 + 双栏联动</span></h3>
+      <div class="shots shots--tablet">
+        <figure class="shot shot--tablet">
+          <img src="screenshots/tablet-home.jpg" width="1440" height="810" alt="平板模式关注贴吧与吧主页双栏：左侧关注贴吧网格，右侧口袋妖怪吧详情" loading="lazy">
+          <figcaption>平板双栏 · 关注贴吧与吧主页</figcaption>
+        </figure>
+        <figure class="shot shot--tablet">
+          <img src="screenshots/tablet-feed.jpg" width="1440" height="810" alt="平板模式动态推荐与帖子详情双栏：左侧推荐卡片流，右侧帖子正文与排序底栏" loading="lazy">
+          <figcaption>平板双栏 · 动态推荐与帖子详情</figcaption>
+        </figure>
+        <figure class="shot shot--tablet">
+          <img src="screenshots/tablet-rail.jpg" width="1440" height="810" alt="平板模式展开侧边导航栏：220dp 展开侧栏搭配双栏内容区" loading="lazy">
+          <figcaption>平板侧栏 · 展开导航栏与双栏联动</figcaption>
+        </figure>
+        <figure class="shot shot--tablet">
+          <img src="screenshots/tablet-dm.jpg" width="1440" height="810" alt="平板模式本地私信双栏：左侧私信会话列表，右侧实时聊天含图片私信" loading="lazy">
+          <figcaption>平板双栏 · 实验性本地私信与图文气泡</figcaption>
+        </figure>
+      </div>
+
+      <h3 class="shots-group-title">手机模式 <span>液态玻璃悬浮底栏 · 原生交互</span></h3>
       <div class="shots">
         <figure class="shot">
-          <img src="screenshots/home.jpg" width="720" height="1600" alt="关注贴吧页：两列网格，每个吧显示等级徽章" loading="lazy">
-          <figcaption>关注贴吧 · 网格排列</figcaption>
+          <img src="screenshots/home.jpg" width="720" height="1280" alt="关注贴吧页：两列网格，显示吧头像、等级头衔与已签到标记" loading="lazy">
+          <figcaption>关注贴吧 · 头像与等级头衔</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="screenshots/msg.jpg" width="720" height="1280" alt="消息中心页：顶部分段胶囊切换回复我、@提到与私信" loading="lazy">
+          <figcaption>消息中心 · 回复 / @提到 / 私信</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="screenshots/chat.jpg" width="720" height="1280" alt="本地私信聊天页：文字消息、已读回执、图片私信气泡与底部选图/表情输入栏" loading="lazy">
+          <figcaption>本地私信（实验性）· 图文与已读</figcaption>
         </figure>
         <figure class="shot">
           <img src="screenshots/feed.jpg" width="720" height="1600" alt="动态页推荐流：卡片含作者、标题、摘要、九宫格图片与操作栏" loading="lazy">
@@ -180,10 +217,6 @@
         <figure class="shot">
           <img src="screenshots/thread.jpg" width="720" height="1600" alt="帖子详情页：顶栏吧名胶囊、主楼正文与图片" loading="lazy">
           <figcaption>帖子详情</figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="screenshots/settings.jpg" width="720" height="1600" alt="设置页：分组列表，含外观、账号、屏蔽、使用习惯等入口" loading="lazy">
-          <figcaption>设置</figcaption>
         </figure>
       </div>
     </div>
@@ -199,9 +232,9 @@
         <div class="card">
           <h3>直接安装</h3>
           <ol>
-            <li>从 <a href="https://github.com/ashshay/TiebaFrosted/releases/latest">Releases</a> 下载 <code>TiebaFrosted-1.3.2-all.apk</code></li>
-            <li>在手机上点击安装，允许「安装未知来源应用」</li>
-            <li>首次启动会请求通知权限（用于一键签到的进度播报）</li>
+            <li>从 <a href="https://github.com/ashshay/TiebaFrosted/releases/latest">Releases</a> 下载 <code>TiebaFrosted-1.4.0-all.apk</code></li>
+            <li>在手机或平板上点击安装，允许「安装未知来源应用」</li>
+            <li>首次启动会请求通知权限（用于一键签到与回复/私信提醒）</li>
           </ol>
           <div class="note">
             <strong>关于签名：</strong>当前包使用 debug 签名，仅供测试。正式分发请自行生成 keystore。
@@ -209,7 +242,7 @@
         </div>
         <div class="card">
           <h3>通过 adb</h3>
-          <pre><code>adb install -r TiebaFrosted-1.3.2-all.apk</code></pre>
+          <pre><code>adb install -r TiebaFrosted-1.4.0-all.apk</code></pre>
           <h3 style="margin-top: var(--space-5)">系统要求</h3>
           <ul>
             <li>Android 7.0（API 24）及以上</li>
@@ -229,6 +262,25 @@
         <p>按版本记录主要改动。</p>
       </div>
       <ul class="log">
+        <li>
+          <h3>v1.4.0 <span>2026-12-06</span></h3>
+          <ul>
+            <li><strong>平板模式与双栏适配</strong>：大屏与展开的折叠屏自动切换为左侧可展开导航栏（48dp / 220dp）+ 主从双栏联动（<code>TwoPaneScaffold</code> + <code>DetailPane</code>），左栏常驻列表、右栏独立导航栈承接吧主页、帖子详情、楼中楼、用户主页与本地私信，中间分割条可拖动；推入页居中限宽、宽屏单图与九宫格按显示尺寸自适应解码，手机横竖屏保持单栏不变</li>
+            <li><strong>实验性本地私信模式</strong>：告别网页版 <code>im/pcmsg</code>，纯 Dart 零新增依赖直连贴吧 IM 通道（<code>im.tieba.baidu.com:8000</code>），消息页扩展为「回复我 / @提到 / 私信」三段胶囊；支持实时推送与前台横幅、本地 SQLite 多账号持久化离线回看、贴吧表情面板、双向已读回执、图片私信原生收发（含内置看图器放大与保存）、陌生人/互关系统提示居中展示、禁对方私信与后台定时补拉，同时保留网页版查看历史记录兜底</li>
+            <li><strong>发私信风险提示与开关</strong>：发文字和选图前默认弹出与发贴回贴同款的风险提示弹窗，可在「设置 → 使用习惯 → 发私信风险提示」中自由开关</li>
+            <li><strong>卡片与阅读体验打磨</strong>：关注贴吧卡片统一为「头像 + 吧名独占一行 + 等级头衔与签到徽章」，长吧名不再截断；支持超长帖子折叠与富文本 span 复用</li>
+          </ul>
+        </li>
+        <li>
+          <h3>v1.3.3 <span>2026-12-05</span></h3>
+          <ul>
+            <li>融合模式评论区支持在一级页面直接预览楼中楼回复（含发言者、<code>@对象</code>、<code>[楼主]</code>、表情、媒体占位与楼中楼分类字号），全部可见时自动隐藏冗余的展开条</li>
+            <li>修复他人个人主页无法查看对方回复：他人回复查询切换为 <code>7.2.0.0</code> 兼容协议且不携带 <code>stoken</code>，修复同帖多回复拆行展示与少于 10 条聚合页的翻页中断，并区分真实隐私隐藏状态</li>
+            <li>修复首页关注贴吧超过 32 个时刷新打乱等级排序的问题，补齐确定性稳定排序与分页去重；升级置顶贴吧为「置顶贴吧 / 关注贴吧」分组布局，长按菜单与吧主页菜单均可置顶且取消后即时回到原等级位置</li>
+            <li>通知中心接入 Android 系统通知栏（支持前后台定时检查、冷热启动点击直达原帖与已读自动清除）；修复每日定时自动签到，补齐原生 <code>AlarmManager</code> + <code>JobScheduler</code> + 重启恢复调度、前台补签与签到时间选择器</li>
+            <li>设置 → 使用习惯新增可选的「推荐页自动刷新」（默认关闭，可选 15 分钟至 6 小时或每次打开）；底栏液态玻璃测试页替换为《银河系搭车客指南》中英对照选段并支持双向循环滑动</li>
+          </ul>
+        </li>
         <li>
           <h3>v1.3.2 <span>2026-12-02</span></h3>
           <ul>

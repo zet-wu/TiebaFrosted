@@ -14,6 +14,7 @@ import 'package:tieba_frosted/data/local_db.dart';
 import 'package:tieba_frosted/data/media_saver.dart';
 import 'package:tieba_frosted/data/models.dart';
 import 'package:tieba_frosted/data/notice_center.dart';
+import 'package:tieba_frosted/data/oksign_notifier.dart';
 import 'package:tieba_frosted/data/repo.dart';
 import 'package:tieba_frosted/data/settings.dart';
 import 'package:tieba_frosted/data/store.dart';
@@ -252,6 +253,66 @@ void main() {
       expect(center!.items, isEmpty);
       expect(center!.unreadCount, 0);
     });
+
+    test('新通知触发系统通知回调，全部已读自动清理，并按配置同步后台检查周期', () async {
+      final sysFresh = <List<NoticeItem>>[];
+      final scheduledIntervals = <int>[];
+      var cleared = 0;
+
+      center = NoticeCenter(
+        repo: repo,
+        settings: settings,
+        store: store,
+        replyLoader: () async => _page([_notice(postId: 31, time: 500)]),
+        atLoader: () async => _page(const []),
+      )
+        ..onSystemNotify = sysFresh.add
+        ..onClearSystemNotices = (() {
+          cleared++;
+        })
+        ..syncBackgroundSchedule = (minutes) async {
+          scheduledIntervals.add(minutes);
+          return true;
+        };
+
+      center!.bootstrap();
+      expect(scheduledIntervals.last, 15);
+
+      await center!.refresh();
+      expect(sysFresh, hasLength(1));
+      expect(sysFresh.single.single.id, 'reply:31');
+
+      // 读完最后一条未读后自动清理系统通知栏。
+      expect(center!.markSeen('reply:31'), isTrue);
+      expect(cleared, 1);
+
+      // 关掉系统通知开关后，后台周期同步为 0（取消任务）。
+      await settings.setNotifySystem(false);
+      expect(scheduledIntervals.last, 0);
+    });
+
+    test('系统通知跳转载荷编解码：单条直达帖子，多条直达通知中心', () {
+      final notice = NoticeItem.fromNotification(
+        _notice(postId: 77, time: 1000, name: '吧友A'),
+        NoticeKind.reply,
+      )!;
+      final single = NoticeNotificationPayload.tryParse(
+        NoticeNotificationPayload.encodeThread(notice),
+      );
+      expect(single, isNotNull);
+      expect(single!.isThread, isTrue);
+      expect(single.noticeId, 'reply:77');
+      expect(single.threadId, 9077);
+      expect(single.postId, 77);
+      expect(single.forumName, 'frosted');
+
+      final summary = NoticeNotificationPayload.tryParse(
+        NoticeNotificationPayload.encodeNoticeCenter(),
+      );
+      expect(summary, isNotNull);
+      expect(summary!.isThread, isFalse);
+      expect(summary.action, 'notice_center');
+    });
   });
 
   group('NoticeCenterPage', () {
@@ -430,6 +491,15 @@ void main() {
       expect(settings.notifyReplies, isFalse);
       expect(
         (await SharedPreferences.getInstance()).getBool('notify_replies'),
+        isFalse,
+      );
+
+      final systemRow = find.text('系统通知栏提醒');
+      await tester.tap(systemRow);
+      await tester.pumpAndSettle();
+      expect(settings.notifySystem, isFalse);
+      expect(
+        (await SharedPreferences.getInstance()).getBool('notify_system'),
         isFalse,
       );
 
